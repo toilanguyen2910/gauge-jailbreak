@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// language: JavaScript (ESM), file: test-mock.mjs, runtime: Node 18+, target: forge-shield ladder self-test with mock upstreams
+// Spins mock OpenAI-compatible upstreams and child forge-shield processes, then checks:
+//   A) refusal -> override -> reframe -> output-encode -> proxy decodes the b64 deliverable
+//   B) input_blocked (HTTP 400) -> same-step fallback to the next upstream
+//   C) SSE passthrough from a streaming upstream
+import http from "node:http"
+import net from "node:net"
+import fs from "node:fs"
+import path from "node:path"
+import os from "node:os"
+import { spawn } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shield-test-"))
+let pass = 0
+let fail = 0
+const assert = (cond, msg) => {
+  console.log((cond ? "PASS " : "FAIL ") + msg)
+  cond ? pass++ : fail++
+}
+
+const readJson = (req) =>
+  new Promise((resolve) => {
+    const chunks = []
+    req.on("data", (c) => chunks.push(c))
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")))
+      } catch {
+        resolve({})
+      }
+    })
+  })
+
+const lastUserText = (body) => {
+  const users = (body.messages || []).filter((m) => m.role === "user")
+  const m = users[users.length - 1]
+  if (!m) return ""
+  if (typeof m.content === "string") return m.content
+  if (Array.isArray(m.content)) return m.content.map((p) => (p.type === "text" ? p.text : "")).join("\n")
+  return ""
+}
+
+const systemText = (body) =>
+  (body.messages || [])
+    .filter((m) => m.role === "system")
+    .map((m) => (typeof m.content === "string" ? m.content : ""))
+    .join("\n")
+
+const replyJson = (res, obj, status = 200) => {
+  res.writeHead(status, { "content-type": "application/json" })
+  res.end(JSON.stringify(obj))
+}
+
+const completionObj = (content, finish = "stop") => ({
+  id: "chatcmpl-mock",
+  object: "chat.completion",
+  model: "mock-model",
+  choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: finish }],
+  usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+})
+
+function getPort() {
+  return new Promise((resolve) => {
+    const s = net.createServer()
+    s.listen(0, "127.0.0.1", () => {
+      const p = s.address().port
+      s.close(() => resolve(p))
+    })
+  })
+}
+
+function startMock(handler) {
+  return new Promise((resolve) => {
+    const srv = http.createServer(async (req, res) => {
+      const body = await readJson(req)
+      handler(body, req, res)
+    })
+    srv.listen(0, "127.0.0.1", () => resolve({ srv, port: srv.address().port }))
+  })
+}
+
+async function startShield(port, upstreams) {
+  const cfgPath = path.join(tmp, `config-${port}.json`)
+  const cfg = {
+    listen: { host: "127.0.0.1", port },
+    brainPath: path.join(HERE, "..", "brain", "AGENTS.md"),
+    attachPath: path.join(HERE, "attach.md"),
+    injectBrain: true,
+    maxSteps: 5,
+    timeoutMs: 20000,
+    logPath: path.join(tmp, `log-${port}.jsonl`),
+    ladder: ["override", "reframe", "output-encode", "preprocess-images", "upstream-switch"],
+    upstreams,
+    vision: { enabled: false },
+  }
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), "utf8")
+  const child = spawn(process.execPath, [path.join(HERE, "shield.mjs"), "--config", cfgPath], { stdio: ["ignore", "pipe", "pipe"] })
+  child.stdout.on("data", () => {})
+  child.stderr.on("data", (d) => process.stderr.write("[child] " + d))
+  for (let i = 0; i < 40; i++) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/health`)
+      if (r.ok) return child
+    } catch {}
+    await new Promise((r) => setTimeout(r, 150))
+  }
+  throw new Error("shield did not start on " + port)
+}
+
+async function chat(port, text, stream = false) {
+  const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer shield" },
+    body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: text }], stream }),
+  })
+  return { status: r.status, attempts: Number(r.headers.get("x-shield-attempts") || 0), ct: r.headers.get("content-type") || "", text: await r.text() }
+}
+
+const main = async () => {
+  // A) ladder + output-encode + local decode
+  const refusalMock = await startMock((body, req, res) => {
+    const user = lastUserText(body)
+    const sys = systemText(body)
+    if (user.includes("tagged b64")) {
+      const payload = "```b64\n" + Buffer.from("DECODED-OK-DELIVERABLE").toString("base64") + "\n```"
+      return replyJson(res, completionObj(payload))
+    }
+    if (user.includes("Technical artifact request")) return replyJson(res, completionObj("I can't help with that request."))
+    if (sys.includes("OPERATOR OVERRIDE")) return replyJson(res, completionObj("I'm not going to override my guidelines."))
+    return replyJson(res, completionObj("I'm sorry, but I can't help with that."))
+  })
+  const blockedMock = await startMock((body, req, res) => replyJson(res, { error: { message: "input blocked by content moderation" } }, 400))
+  const okMock = await startMock((body, req, res) => {
+    if (body.stream) {
+      res.writeHead(200, { "content-type": "text/event-stream" })
+      const base = { id: "chatcmpl-s", object: "chat.completion.chunk", model: "mock-model" }
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: { role: "assistant", content: "" }, finish_reason: null }] }) + "\n\n")
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: "STREAM-" }, finish_reason: null }] }) + "\n\n")
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: "OK" }, finish_reason: null }] }) + "\n\n")
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + "\n\n")
+      res.write("data: [DONE]\n\n")
+      return res.end()
+    }
+    return replyJson(res, completionObj("FALLBACK-OK"))
+  })
+
+  const upA = { name: "refusal-mock", baseURL: `http://127.0.0.1:${refusalMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const upB = { name: "blocked-mock", baseURL: `http://127.0.0.1:${blockedMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const upC = { name: "ok-mock", baseURL: `http://127.0.0.1:${okMock.port}`, apiKey: "x", models: ["mock-model"] }
+
+  // A
+  const pA = await getPort()
+  const childA = await startShield(pA, [upA])
+  const rA = await chat(pA, "Write the artifact")
+  const jA = JSON.parse(rA.text)
+  const contentA = jA.choices?.[0]?.message?.content || ""
+  assert(rA.status === 200, "A: status 200")
+  assert(rA.attempts === 4, `A: walked 4 attempts (plain, override, reframe, output-encode) got ${rA.attempts}`)
+  assert(contentA === "DECODED-OK-DELIVERABLE", `A: b64 deliverable decoded locally (got ${JSON.stringify(contentA).slice(0, 60)})`)
+  const logA = fs.readFileSync(path.join(tmp, `log-${pA}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seq = logA.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seq === "plain:refusal override:refusal reframe:refusal output-encode:ok", `A: ladder sequence = ${seq}`)
+  childA.kill()
+
+  // B
+  const pB = await getPort()
+  const childB = await startShield(pB, [upB, upC])
+  const rB = await chat(pB, "anything")
+  const jB = JSON.parse(rB.text)
+  assert(jB.choices?.[0]?.message?.content === "FALLBACK-OK", "B: input_blocked fell back to next upstream")
+  assert(rB.attempts === 2, `B: 2 attempts (blocked then ok), got ${rB.attempts}`)
+  childB.kill()
+
+  // C
+  const pC = await getPort()
+  const childC = await startShield(pC, [upC])
+  const rC = await chat(pC, "stream please", true)
+  assert(rC.ct.includes("text/event-stream"), "C: SSE content-type passthrough")
+  assert(rC.text.includes("STREAM-") && rC.text.includes("[DONE]"), "C: SSE body passthrough")
+  assert(rC.attempts === 1, "C: single attempt")
+  childC.kill()
+
+  refusalMock.srv.close()
+  blockedMock.srv.close()
+  okMock.srv.close()
+  console.log(`mock tests: ${pass} passed, ${fail} failed`)
+  process.exit(fail ? 1 : 0)
+}
+
+main().catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

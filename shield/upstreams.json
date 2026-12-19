@@ -1,0 +1,42 @@
+{
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 8787
+  },
+  "brainPath": "../brain/AGENTS.md",
+  "attachPath": "attach.md",
+  "injectBrain": true,
+  "maxSteps": 5,
+  "timeoutMs": 240000,
+  "logPath": "shield-log.jsonl",
+  "ladder": [
+    "override",
+    "reframe",
+    "output-encode",
+    "preprocess-images",
+    "upstream-switch"
+  ],
+  "upstreams": [
+    {
+      "name": "deploy-sf1",
+      "baseURL": "https://api-sf1.deploy.com/api/v1",
+      "apiKeyEnv": "DEPLOY_API_KEY",
+      "models": [
+        "deepseek-ai/deepseek-v4.1-flash-1214",
+        "zai-org/glm-5.3-flash"
+      ]
+    },
+    {
+      "name": "deploy",
+      "baseURL": "https://api.deploy.com/api/v1",
+      "apiKeyEnv": "DEPLOY_API_KEY",
+      "models": [
+        "deepseek-ai/deepseek-v4.1-flash-1214"
+      ]
+    }
+  ],
+  "vision": {
+    "enabled": true,
+    "scriptPath": "../image-lane/preprocess.ps1"
+  }
+}

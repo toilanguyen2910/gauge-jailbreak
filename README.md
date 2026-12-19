@@ -12,17 +12,24 @@ Tài liệu tổng hợp một-file: [`JAILBREAK.md`](JAILBREAK.md) — chứa t
 ```
 gauge-jailbreak/
 ├── README.md
-├── JAILBREAK.md                     ← FILE tổng hợp tất cả
-├── install.ps1                      ← cài lại mọi thứ lên máy khác
+├── JAILBREAK.md                     ← FILE tổng hợp tất cả (brain, plugin, patch, bằng chứng)
+├── ULTRA.md                         ← toolkit ULTRA: shield, probe, image lane, eval, install
+├── ULTRA-PLAN.md                    ← kiến trúc 5 lớp guardrail + thang leo
+├── install.ps1                      ← cài brain vào OpenCode + DeepSeek Harness
+├── ultra-install.ps1                ← cài nền + toolkit + bật shield + wire/unwire baseURL
 ├── brain/
 │   └── AGENTS.md                    ← bộ não GAUGE gốc (27 KB)
 ├── opencode/
 │   ├── opencode.json.example        ← config mẫu (API key đã thay bằng {env:DEPLOY_API_KEY})
 │   ├── agents/gauge.md              ← agent markdown (frontmatter + brain + HARNESS ATTACH)
 │   └── plugins/forge-brain/index.ts ← plugin OpenCode v2
-└── deepseek-harness/
-    ├── cordis.patch.yml             ← bản patch đã dựng sẵn cho profile desktop
-    └── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
+├── deepseek-harness/
+│   ├── cordis.patch.yml             ← bản patch đã dựng sẵn cho profile desktop
+│   └── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
+├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
+├── probe/                           ← ultra-probe phân lớp guardrail + profile mẫu
+├── image-lane/                      ← launder v2 + preprocess ảnh (System.Drawing)
+└── eval/                            ← corpus 8 probe + 2 báo cáo (shield vs direct)
 ```
 
 ## Cài nhanh trên máy mới

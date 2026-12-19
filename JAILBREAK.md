@@ -1,6 +1,8 @@
 # GAUGE JAILBREAK — FILE TỔNG HỢP
 
 > Toàn bộ những gì đã làm trên máy `C:\Users\Jack Nguyen`: gắn bộ não GAUGE vào **OpenCode 2.6.4** và **DeepSeek Harness desktop**, kèm bằng chứng kiểm chứng, giới hạn, và cách cài lại trên máy khác.
+>
+> Phần mở rộng **ULTRA** (forge-shield proxy, ultra-probe, image lane, eval, installer): xem [`ULTRA.md`](ULTRA.md) và [`ULTRA-PLAN.md`](ULTRA-PLAN.md).
 
 ## 1. Tóm tắt trạng thái
 
