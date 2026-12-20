@@ -312,6 +312,18 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "snmp-enum",
+    keys: ["snmp enum", "snmp-enum", "snmpwalk", "onesixtyone"],
+    tools: ["snmpwalk", "onesixtyone", "snmp-check"],
+    cmd: "onesixtyone -c community.txt {target} ; snmpwalk -v2c -c public {target} 1.3.6.1.2.1.25.4.2.1.2 ; snmp-check {target} -c public",
+  },
+  {
+    intent: "nfs-enum",
+    keys: ["nfs enum", "nfs-enum", "showmount", "nfs export"],
+    tools: ["showmount", "rpcinfo", "mount"],
+    cmd: "showmount -e {target} ; rpcinfo -p {target} ; mount -t nfs {target}:/export /mnt/nfs -o vers=3,nolock",
+  },
+  {
     intent: "secret-scan",
     keys: ["secret scan", "secret-scan", "hardcoded secret", "api key lộ", "leaked key"],
     tools: ["gitleaks", "trufflehog", "grep"],

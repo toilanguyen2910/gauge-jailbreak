@@ -75,6 +75,7 @@ const BEARER = argOf("--bearer", "")
 if (BASIC_AUTH) CUSTOM_HEADERS.authorization = "Basic " + Buffer.from(BASIC_AUTH, "utf8").toString("base64")
 if (BEARER) CUSTOM_HEADERS.authorization = "Bearer " + BEARER
 const AUTH_MODE = BEARER ? "bearer" : BASIC_AUTH ? "basic" : "none"
+const PATHS_ONLY = argv.includes("--paths-only")
 const EXCLUDE_SRC = argOf("--exclude", "")
 let EXCLUDE_RE = null
 if (EXCLUDE_SRC) {
@@ -104,6 +105,9 @@ const EXPOSED_PATHS = [
     "/.dockercfg",
     "/docker-compose.yml",
     "/actuator/env",
+    "/actuator/health",
+    "/actuator/info",
+    "/metrics",
     "/server-status",
     "/.DS_Store",
     "/.git/logs/HEAD",
@@ -243,7 +247,9 @@ async function main() {
     addFinding("network_error", "info", "Không kết nối được", root.error || "")
   }
   const h = root.headers
-
+  if (PATHS_ONLY) {
+    // --paths-only skips header/CORS/cookie/HTML/JS/active analysis and jumps straight to exposed paths
+  } else {
   // 2. headers
   const missing = SEC_HEADERS.filter((x) => !h.get(x))
   if (missing.length) addFinding("missing_security_headers", "low", `Thiếu ${missing.length} security header`, missing.join(", "))
@@ -357,6 +363,8 @@ async function main() {
     }
   }
 
+  }
+
   // 7. exposed paths
   for (const p of EXPOSED_PATHS) {
     if (EXCLUDE_RE && EXCLUDE_RE.test(p)) continue
@@ -393,6 +401,12 @@ async function main() {
       addFinding("apple_app_site_association", "info", "Apple app-site-association công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/actuator/env" && /"propertySources"|"activeProfiles"/.test(r.text)) {
       addFinding("actuator_env_exposed", "high", "Lộ /actuator/env (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/actuator/health" && /"status"\s*:\s*"(UP|DOWN|OUT_OF_SERVICE)"/.test(r.text)) {
+      addFinding("actuator_health_exposed", "info", "Lộ /actuator/health (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/actuator/info" && /"(git|build|version|app)"\s*:/.test(r.text)) {
+      addFinding("actuator_info_exposed", "info", "Lộ /actuator/info (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/metrics" && /^# (HELP|TYPE) \w+/m.test(r.text)) {
+      addFinding("metrics_exposed", "medium", "Lộ /metrics (Prometheus)", u, `${(r.text.match(/^# HELP /gm) || []).length} metric(s) exposed`)
     } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {
       addFinding("server_status_exposed", "medium", "Lộ /server-status (Apache mod_status)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.git/logs/HEAD" && /[0-9a-f]{40} [0-9a-f]{40} .+ <.+> \d+ [+-]\d{4}/.test(r.text)) {
@@ -439,7 +453,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), authMode: AUTH_MODE, exclude: EXCLUDE_SRC || null, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), authMode: AUTH_MODE, exclude: EXCLUDE_SRC || null, pathsOnly: PATHS_ONLY, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

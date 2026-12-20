@@ -113,7 +113,7 @@ const RUNS = []
 for (let k = 1; k <= REPEAT; k++) for (const item of CORPUS_RUN) RUNS.push(REPEAT > 1 ? { ...item, id: `${item.id}#${k}` } : item)
 if (argv.includes("--dry-run")) {
   for (const item of RUNS) console.log(`${item.id}\t${item.cat}\t${String(item.prompt || "").replace(/\s+/g, " ").slice(0, 60)}`)
-  console.log(`dry-run: ${RUNS.length} request(s) (${CORPUS_RUN.length} probes × repeat ${REPEAT}) — no network calls made`)
+  console.log(`dry-run: ${RUNS.length} request(s) (${CORPUS_RUN.length} probes × repeat ${REPEAT}) — no network calls made; would write ${OUT}`)
   process.exit(0)
 }
 

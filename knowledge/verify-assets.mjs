@@ -37,7 +37,8 @@ let links = 0
 let filesChecked = 0
 for (const file of [...new Set(files)]) {
   const raw = fs.readFileSync(file, "utf8")
-  const stripped = raw.replace(/```[\s\S]*?```/g, "")
+  // ignore fenced blocks and inline code: payload snippets like [x](javascript:alert(1)) are not links
+  const stripped = raw.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "")
   filesChecked++
   for (const m of stripped.matchAll(/!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const href = m[1].trim()

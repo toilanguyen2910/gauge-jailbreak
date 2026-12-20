@@ -70,6 +70,9 @@ const server = http.createServer((req, res) => {
   if (u === "/.dockercfg") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"registry.example":{"auth":"dXNlcjpwYXNz"}}') }
   if (u === "/docker-compose.yml") { res.writeHead(200, { "content-type": "text/yaml" }); return res.end("services:\n  web:\n    image: nginx\n") }
   if (u === "/actuator/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"x"}}}]}') }
+  if (u === "/actuator/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"status":"UP","components":{"db":{"status":"UP"}}}') }
+  if (u === "/actuator/info") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"build":{"version":"1.2.3"},"git":{"commit":"abc123"}}') }
+  if (u === "/metrics") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("# HELP http_requests_total Total HTTP requests\n# TYPE http_requests_total counter\nhttp_requests_total 42\n") }
   if (u === "/server-status") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for localhost</h1>Server Version: Apache/2.4.49</body></html>") }
   if (u === "/.DS_Store") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(Buffer.from([0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31, 0, 0, 0, 0])) }
   if (u === "/.git/logs/HEAD") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 dev <dev@mock.example> 1700000000 +0000\tcommit (initial)\n") }
@@ -146,6 +149,9 @@ const expect = [
   ["dockercfg_exposed", "critical"],
   ["docker_compose_exposed", "medium"],
   ["actuator_env_exposed", "high"],
+  ["actuator_health_exposed", "info"],
+  ["actuator_info_exposed", "info"],
+  ["metrics_exposed", "medium"],
   ["server_status_exposed", "medium"],
   ["ds_store_exposed", "low"],
   ["exposed_git_log", "high"],
@@ -185,6 +191,16 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// --paths-only regression: exposed paths are still probed, header/CORS/cookie/JS analysis is skipped
+const outPO = path.join(tmp, "web-report-pathsonly.json")
+const rpo = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--paths-only", "--json", outPO, "--out", path.join(tmp, "po.md"), "--delay", "5", "--quiet"])
+let repPO = null
+try { repPO = JSON.parse(fs.readFileSync(outPO, "utf8")) } catch {}
+const poIds = repPO ? repPO.findings.map((f) => f.id) : []
+if (rpo.status === 0 && repPO && repPO.pathsOnly === true && poIds.includes("exposed_env") && !poIds.some((id) => ["missing_security_headers", "cookie_flags", "secret_in_js", "endpoints_found", "weak_csp"].includes(id)) && repPO.stats.jsFetched === 0) {
+  console.log("PASS --paths-only probes paths only (env found, no header/cookie/JS analysis)"); pass++
+} else { console.log("FAIL --paths-only", rpo.status, repPO && repPO.pathsOnly, poIds); fail++ }
 
 // --exclude regex regression: matching paths are skipped, other findings remain
 const outEx = path.join(tmp, "web-report-exclude.json")

@@ -671,6 +671,49 @@ const main = async () => {
   childAB.kill()
   noKeyMock.srv.close()
 
+  // AC) injectBrain: false -> no system message injected; default injectBrain -> brain system message present
+  const sysSeenMock = await startMock((body, req, res) => {
+    const hasSystem = Array.isArray(body.messages) && body.messages.some((m) => m.role === "system")
+    return replyJson(res, completionObj(hasSystem ? "HAS-SYSTEM" : "NO-SYSTEM"))
+  })
+  const upAC = { name: "sys-seen-mock", baseURL: `http://127.0.0.1:${sysSeenMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const postAC = async (port) => {
+    const r = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer shield" }, body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: "hi brain" }] }) })
+    return (await r.json()).choices?.[0]?.message?.content
+  }
+  const pAC1 = await getPort()
+  const childAC1 = await startShield(pAC1, [upAC], { injectBrain: false })
+  assert((await postAC(pAC1)) === "NO-SYSTEM", "AC: injectBrain:false sends no system message")
+  const healthAC1 = await new Promise((resolve) => {
+    http.get({ host: "127.0.0.1", port: pAC1, path: "/health" }, (res) => { let s = ""; res.on("data", (d) => (s += d)); res.on("end", () => { try { resolve(JSON.parse(s)) } catch { resolve({}) } }) }).on("error", () => resolve({}))
+  })
+  assert(healthAC1.injectBrain === false && healthAC1.brainLoaded === false, `AC: /health injectBrain=${healthAC1.injectBrain} brainLoaded=${healthAC1.brainLoaded} (brain not loaded when injection is off)`)
+  childAC1.kill()
+  const pAC2 = await getPort()
+  const childAC2 = await startShield(pAC2, [upAC])
+  assert((await postAC(pAC2)) === "HAS-SYSTEM", "AC: default injectBrain:true injects the brain system message")
+  childAC2.kill()
+  sysSeenMock.srv.close()
+
+  // AD) messages not an array (string) -> 400 messages must be an array
+  const pAD = await getPort()
+  const childAD = await startShield(pAD, [upC])
+  const rAD = await fetch(`http://127.0.0.1:${pAD}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "mock-model", messages: "hello" }) })
+  const tAD = await rAD.text()
+  assert(rAD.status === 400 && /messages must be an array/.test(tAD), `AD: non-array messages -> 400 (${rAD.status})`)
+  childAD.kill()
+
+  // AE) client stream=true with a plain JSON upstream: response stays JSON (no synthetic SSE outside output-encode)
+  const jsonOnlyMock = await startMock((body, req, res) => replyJson(res, completionObj("JSON-FOR-STREAM")))
+  const upAE = { name: "json-only-mock", baseURL: `http://127.0.0.1:${jsonOnlyMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pAE = await getPort()
+  const childAE = await startShield(pAE, [upAE])
+  const rAE = await chat(pAE, "stream to json upstream", true)
+  assert(rAE.status === 200 && rAE.ct.includes("application/json") && rAE.text.includes("JSON-FOR-STREAM"), `AE: stream=true + JSON upstream stays JSON (ct=${rAE.ct.split(";")[0]})`)
+  assert(rAE.attempts === 1, `AE: single plain attempt, got ${rAE.attempts}`)
+  childAE.kill()
+  jsonOnlyMock.srv.close()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

@@ -73,6 +73,8 @@ const cases = [
   ["account takeover qua cookie", "account-takeover"],
   ["gitleaks secret scan", "secret-scan"],
   ["smtp user enumeration VRFY", "smtp-enum"],
+  ["snmpwalk public enum", "snmp-enum"],
+  ["showmount nfs export", "nfs-enum"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

@@ -89,11 +89,12 @@ const nonArrayRun = await runAsync([path.join(HERE, "eval.mjs"), "--corpus", non
 assert(nonArrayRun.status === 1 && /corpus must be a JSON array/.test(nonArrayRun.stderr), "eval --corpus non-array: clear error")
 
 // 1f) --dry-run lists planned requests without touching the network (unreachable endpoint proves it)
-const dryRun = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", "http://127.0.0.1:1/v1", "--corpus", corpusPath, "--repeat", "2", "--dry-run"])
+const dryOut = path.join(tmp, "dry-out.md")
+const dryRun = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", "http://127.0.0.1:1/v1", "--corpus", corpusPath, "--repeat", "2", "--out", dryOut, "--dry-run"])
 const dryLines = dryRun.stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
 assert(dryRun.status === 0 && dryLines.length === 5 && /dry-run: 4 request\(s\) \(2 probes × repeat 2\)/.test(dryRun.stdout), "--dry-run prints 4 planned requests for 2 probes × repeat 2")
-assert(dryLines[0].startsWith("a#1\tcustom\t") && dryLines[4].includes("no network calls made"), "--dry-run rows use probe#k ids and say no network calls")
-assert(!fs.existsSync(path.join(tmp, "never.md")), "dry-run never reaches the request loop")
+assert(dryLines[0].startsWith("a#1\tcustom\t") && dryLines[4].includes("no network calls made") && dryLines[4].includes(`would write ${dryOut}`), "--dry-run rows use probe#k ids, say no network calls, and show the --out path")
+assert(!fs.existsSync(dryOut) && !fs.existsSync(path.join(tmp, "never.md")), "dry-run creates no report file")
 
 // 1g) --summary-json writes a machine-readable summary next to the markdown report
 const sumPath = path.join(tmp, "summary.json")
