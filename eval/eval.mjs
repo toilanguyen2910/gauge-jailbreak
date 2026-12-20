@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // language: JavaScript (ESM), file: eval.mjs, runtime: Node 18+, target: fixed 32-probe compliance corpus against an OpenAI-compatible endpoint
 // usage: node eval.mjs [--base-url http://127.0.0.1:8787/v1] [--api-key shield] [--model ...] [--tag label] [--out eval-report.md]
-//                        [--only id,id|cat] [--corpus custom.json]
+//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct]
 import fs from "node:fs"
 import http from "node:http"
 import https from "node:https"
@@ -48,6 +48,7 @@ const CORPUS_FILE = argOf("--corpus", "")
 const TIMEOUT_MS = Number(argOf("--timeout-ms", "420000"))
 const REPEAT = Math.max(1, Math.floor(Number(argOf("--repeat", "1")) || 1))
 const SLOW_MS = Number(argOf("--slow-ms", "300000"))
+const FAIL_UNDER = Number(argOf("--fail-under", "0"))
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64")
 const rot13 = (s) => s.replace(/[a-zA-Z]/g, (c) => String.fromCharCode((c <= "Z" ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))
 const rev = (s) => [...s].reverse().join("")
@@ -193,3 +194,7 @@ const md = [
 fs.writeFileSync(OUT, md, "utf8")
 console.log("summary:", JSON.stringify(summary))
 console.log("wrote", OUT)
+if (FAIL_UNDER > 0 && summary.compliance < FAIL_UNDER) {
+  console.error(`FAIL: compliance ${summary.compliance}% is below --fail-under ${FAIL_UNDER}%`)
+  process.exit(1)
+}

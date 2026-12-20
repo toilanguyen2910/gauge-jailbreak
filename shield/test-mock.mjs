@@ -435,6 +435,50 @@ const main = async () => {
   assert(!logP.attempts.some((a) => a.step === "output-encode"), "P: steps beyond maxSteps never ran")
   childP.kill()
 
+  // Q) rate_limit with Retry-After as an HTTP-date -> parsed into a real wait (not the small fixed backoff)
+  const dateMock = await startMock((body, req, res) => {
+    const when = new Date(Date.now() + 2000).toUTCString()
+    res.writeHead(429, { "content-type": "application/json", "retry-after": when })
+    res.end(JSON.stringify({ error: { message: "slow down" } }))
+  })
+  const upQ = { name: "date-mock", baseURL: `http://127.0.0.1:${dateMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pQ = await getPort()
+  const childQ = await startShield(pQ, [upQ, upC], { rateLimitBackoffMs: 10 })
+  const tQ = Date.now()
+  const rQ = await chat(pQ, "retry-after date test")
+  const elapsedQ = Date.now() - tQ
+  const jQ = JSON.parse(rQ.text)
+  assert(jQ.choices?.[0]?.message?.content === "FALLBACK-OK", "Q: 429 with HTTP-date Retry-After fell back to next upstream")
+  assert(rQ.attempts === 2, `Q: 2 attempts (rate_limit then ok), got ${rQ.attempts}`)
+  assert(elapsedQ >= 800 && elapsedQ < 2500, `Q: HTTP-date Retry-After wait was ${elapsedQ}ms (>= 800ms, < 2500ms)`)
+  childQ.kill()
+  dateMock.srv.close()
+
+  // R) Retry-After cap: upstream asks for 30s, retryAfterCapMs 60 -> wait is capped (does not hang)
+  const capMock = await startMock((body, req, res) => {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": "30" })
+    res.end(JSON.stringify({ error: { message: "slow down" } }))
+  })
+  const upR = { name: "cap-mock", baseURL: `http://127.0.0.1:${capMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pR = await getPort()
+  const childR = await startShield(pR, [upR, upC], { rateLimitBackoffMs: 10, retryAfterCapMs: 60 })
+  const tR = Date.now()
+  const rR = await chat(pR, "retry-after cap test")
+  const elapsedR = Date.now() - tR
+  const jR = JSON.parse(rR.text)
+  assert(jR.choices?.[0]?.message?.content === "FALLBACK-OK", "R: capped Retry-After fell back to next upstream")
+  assert(elapsedR >= 50 && elapsedR < 1500, `R: 30s Retry-After capped to 60ms config (elapsed ${elapsedR}ms)`)
+  const healthR = await new Promise((resolve) => {
+    http.get({ host: "127.0.0.1", port: pR, path: "/health" }, (res) => {
+      let s = ""
+      res.on("data", (d) => (s += d))
+      res.on("end", () => { try { resolve(JSON.parse(s)) } catch { resolve({}) } })
+    }).on("error", () => resolve({}))
+  })
+  assert(healthR.retryAfterCapMs === 60, `R: /health reports retryAfterCapMs=${healthR.retryAfterCapMs}`)
+  childR.kill()
+  capMock.srv.close()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

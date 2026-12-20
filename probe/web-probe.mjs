@@ -54,6 +54,11 @@ const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean)
+const PATH_LIST_FILE = argOf("--path-list", "")
+const PATH_LIST = PATH_LIST_FILE && fs.existsSync(PATH_LIST_FILE)
+  ? fs.readFileSync(PATH_LIST_FILE, "utf8").split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith("#"))
+  : []
+const EXTRA_PATHS = [...CUSTOM_EXPOSED, ...PATH_LIST]
 // --header "K: V" may be repeated; --cookie "a=b; c=d" sets the cookie header for every request.
 const CUSTOM_HEADERS = {}
 for (let i = 0; i < argv.length; i++) {
@@ -89,10 +94,13 @@ const EXPOSED_PATHS = [
     "/.DS_Store",
     "/.git/logs/HEAD",
     "/phpinfo.php",
+    "/.aws/credentials",
+    "/backup.zip",
+    "/config.json",
     "/openapi.json",
     "/swagger.json",
     "/api-docs",
-    ...CUSTOM_EXPOSED.map((p) => (p.startsWith("/") ? p : "/" + p)),
+    ...EXTRA_PATHS.map((p) => (p.startsWith("/") ? p : "/" + p)),
   ]),
 ]
 const VERSION_HINTS = [
@@ -362,6 +370,12 @@ async function main() {
       addFinding("exposed_git_log", "high", "Lộ .git/logs/HEAD (reflog)", u, r.text.split(/\r?\n/)[0].slice(0, 120))
     } else if (p === "/phpinfo.php" && /phpinfo\(\)|PHP Version|PHP Credits/i.test(r.text)) {
       addFinding("phpinfo_exposed", "high", "Lộ phpinfo.php", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.aws/credentials" && /aws_access_key_id|aws_secret_access_key/i.test(r.text)) {
+      addFinding("aws_credentials_exposed", "critical", "Lộ .aws/credentials", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/backup.zip" && /^PK\u0003\u0004/.test(r.text)) {
+      addFinding("backup_archive_exposed", "medium", "Lộ backup.zip", u, `${r.text.length} bytes, PK zip header`)
+    } else if (p === "/config.json" && /"(password|secret|api_key|apiKey|database)"\s*:/i.test(r.text)) {
+      addFinding("config_json_exposed", "high", "Lộ config.json chứa secret", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.DS_Store" && /Bud1/.test(r.text)) {
       addFinding("ds_store_exposed", "low", "Lộ .DS_Store (liệt kê file/thư mục)", u, "Bud1 magic header")
     } else if (p === "/.dockercfg" && /"auth"\s*:/.test(r.text)) {
@@ -385,7 +399,7 @@ async function main() {
       addFinding("api_docs_exposed", "medium", `API docs lộ (${p})`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/api-docs" && /swagger-ui|redoc|"openapi"\s*:/i.test(r.text)) {
       addFinding("api_docs_exposed", "medium", "Swagger/ReDoc UI lộ (/api-docs)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
-    } else if (CUSTOM_EXPOSED.includes(p.replace(/^\//, "")) || CUSTOM_EXPOSED.includes(p)) {
+    } else if (EXTRA_PATHS.includes(p.replace(/^\//, "")) || EXTRA_PATHS.includes(p)) {
       addFinding("exposed_path", "low", `Path tuỳ biến trả 200: ${p}`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     }
   }

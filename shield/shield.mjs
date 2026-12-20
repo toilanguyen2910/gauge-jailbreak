@@ -412,7 +412,8 @@ async function runLadder(body, clientWantsStream, clientAuth) {
       if (r.outcome === "rate_limit") {
         const ra = Number(r.retryAfterMs) || 0
         const base = Number(config.rateLimitBackoffMs) || 0
-        const wait = Math.min(Math.max(ra, base), 10000)
+        const cap = Number(config.retryAfterCapMs) > 0 ? Number(config.retryAfterCapMs) : 10000
+        const wait = Math.min(Math.max(ra, base), cap)
         if (wait > 0) await sleep(wait)
       }
     }
@@ -511,6 +512,7 @@ if (argv.includes("--selftest")) {
             upstreams: config.upstreams.map((u) => u.name),
             ladder: LADDER,
             rateLimitBackoffMs: Number(config.rateLimitBackoffMs) || 0,
+            retryAfterCapMs: Number(config.retryAfterCapMs) > 0 ? Number(config.retryAfterCapMs) : 10000,
             timeoutMs: Number(config.timeoutMs) || 0,
             maxSteps: Number(config.maxSteps) || LADDER.length,
             logPath: LOG_PATH,

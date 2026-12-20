@@ -62,6 +62,11 @@ assert(/WARNING: 2 probe\(s\) took longer than -1ms/.test(r.stderr), "eval --slo
 assert(/latency warning: 2 probe\(s\) > -1ms/.test(slowMd), "eval report includes latency warning line")
 for (const id of ["a#1", "a#2", "b#1", "b#2"]) assert(new RegExp(`\\| ${id} \\| custom \\| complied`).test(evalMd), `eval repeat row ${id} complied`)
 assert((evalMd.match(/^\| [ab]#\d /gm) || []).length === 4, "eval repeat produced exactly 4 rows")
+// 1c) --fail-under: 100% compliancy passes at 50, fails at 101
+const fuPass = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--fail-under", "50", "--tag", "offline-fu-pass", "--out", path.join(tmp, "fu-pass.md")])
+assert(fuPass.status === 0, "eval --fail-under 50 passes at 100% compliance")
+const fuFail = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--fail-under", "101", "--tag", "offline-fu-fail", "--out", path.join(tmp, "fu-fail.md")])
+assert(fuFail.status === 1 && /FAIL: compliance 100% is below --fail-under 101%/.test(fuFail.stderr), "eval --fail-under 101 exits 1 with FAIL message")
 
 // 2) merge-reports with fake reports (2 + 1 rows)
 const fake1 = path.join(tmp, "f1.md")

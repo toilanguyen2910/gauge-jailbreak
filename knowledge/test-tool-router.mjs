@@ -65,6 +65,8 @@ const cases = [
   ["csrf token thiếu", "csrf"],
   ["mass assignment isAdmin", "mass-assignment"],
   ["command injection ping", "command-injection"],
+  ["responder ntlm relay", "ntlm-relay"],
+  ["certipy esc1 ADCS", "adcs-esc"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

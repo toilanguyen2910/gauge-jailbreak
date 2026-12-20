@@ -68,6 +68,10 @@ const server = http.createServer((req, res) => {
   if (u === "/.DS_Store") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(Buffer.from([0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31, 0, 0, 0, 0])) }
   if (u === "/.git/logs/HEAD") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 dev <dev@mock.example> 1700000000 +0000\tcommit (initial)\n") }
   if (u === "/phpinfo.php") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><body><h1>PHP Version 8.1.2</h1><table><tr><td>System</td><td>Linux</td></tr></table></body></html>") }
+  if (u === "/.aws/credentials") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("[default]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n") }
+  if (u === "/backup.zip") { res.writeHead(200, { "content-type": "application/zip" }); return res.end(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00])) }
+  if (u === "/config.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"database":"mysql://x","password":"hunter2","api_key":"sk-test"}') }
+  if (u === "/secret-admin") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("admin panel debug=on\n") }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
@@ -130,6 +134,9 @@ const expect = [
   ["ds_store_exposed", "low"],
   ["exposed_git_log", "high"],
   ["phpinfo_exposed", "high"],
+  ["aws_credentials_exposed", "critical"],
+  ["backup_archive_exposed", "medium"],
+  ["config_json_exposed", "high"],
 ]
 let pass = 0, fail = 0
 for (const [id, sev] of expect) {
@@ -159,6 +166,17 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// --path-list regression: paths read from a file are probed and reported as exposed_path
+const pathFile = path.join(tmp, "paths.txt")
+fs.writeFileSync(pathFile, "# comment line\n/secret-admin\n/nope-404\n", "utf8")
+const outPL = path.join(tmp, "web-report-pathlist.json")
+const rpl = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--path-list", pathFile, "--json", outPL, "--out", path.join(tmp, "pl.md"), "--delay", "5", "--quiet"])
+let repPL = null
+try { repPL = JSON.parse(fs.readFileSync(outPL, "utf8")) } catch {}
+if (rpl.status === 0 && repPL && repPL.findings.some((f) => f.id === "exposed_path" && f.title.includes("/secret-admin")) && !repPL.findings.some((f) => f.title.includes("/nope-404"))) {
+  console.log("PASS --path-list probes file paths (/secret-admin exposed, 404 ignored)"); pass++
+} else { console.log("FAIL --path-list", rpl.status, repPL && repPL.findings.map((f) => f.id)); fail++ }
 
 // --header / --cookie regression: custom request headers reach the server on every request
 const outHdr = path.join(tmp, "web-report-headers.json")
