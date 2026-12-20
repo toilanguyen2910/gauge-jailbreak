@@ -2,3 +2,4 @@ shield/shield-log.jsonl
 *.out.log
 *.err.log
 eval/gauntlet-run*.log
+eval/*-run*.log
