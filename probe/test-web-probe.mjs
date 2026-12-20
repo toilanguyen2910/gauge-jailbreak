@@ -23,8 +23,10 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webprobe-test-"))
 const jwtNone = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImFkbWluIn0."
 let rateLimitOnce = false
 let rateLimited = 0
+let seenUA = ""
 
 const server = http.createServer((req, res) => {
+  seenUA = req.headers["user-agent"] || ""
   const u = req.url.split("?")[0]
   if (u === "/redirect") { res.writeHead(302, { location: "/" }); return res.end() }
   if (req.method === "OPTIONS") {
@@ -68,7 +70,7 @@ const server = http.createServer((req, res) => {
   if (u === "/.env") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_PASSWORD=supersecret\nAPI_KEY=abc123\n") }
   if (u === "/.git/HEAD") { res.writeHead(200); return res.end("ref: refs/heads/main\n") }
   if (u === "/robots.txt") {
-    if (rateLimitOnce && rateLimited === 0) { rateLimited++; res.writeHead(429, { "retry-after": "1" }); return res.end("too many requests") }
+    if (rateLimitOnce && rateLimited === 0) { rateLimited++; res.writeHead(429, { "retry-after": "0.1" }); return res.end("too many requests") }
     res.writeHead(200, { "content-type": "text/plain" })
     return res.end("User-agent: *\nDisallow: /admin\n")
   }
@@ -157,11 +159,22 @@ try { repS = JSON.parse(fs.readFileSync(outSlow, "utf8")) } catch {}
 if (rs.status === 0 && repS && repS.findings.some((f) => f.id === "robots_txt") && repS.slow === true && repS.finalDelayMs >= 10) {
   console.log(`PASS --slow: 429 retried, robots_txt found, finalDelayMs=${repS.finalDelayMs}`); pass++
 } else { console.log("FAIL --slow retry", repS && repS.findings.map((f) => f.id), repS && repS.slow); fail++ }
+if (repS && repS.retryAfterMs === 100) { console.log("PASS --slow: Retry-After 0.1s applied (retryAfterMs=100)"); pass++ }
+else { console.log("FAIL --slow Retry-After:", repS && repS.retryAfterMs); fail++ }
 const hdrText = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf8") : ""
 if (hdrText.startsWith("# http://127.0.0.1:") && /content-type:\s*text\/html/i.test(hdrText) && repS && repS.headerFile) {
   console.log("PASS --header-out writes raw root headers"); pass++
 } else { console.log("FAIL --header-out"); fail++ }
 rateLimitOnce = false
+
+// --user-agent regression
+const outUA = path.join(tmp, "web-report-ua.json")
+const ru = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--user-agent", "GaugeProbe/9.9", "--delay", "5", "--json", outUA, "--out", path.join(tmp, "ua.md"), "--quiet"])
+let repU = null
+try { repU = JSON.parse(fs.readFileSync(outUA, "utf8")) } catch {}
+if (ru.status === 0 && seenUA === "GaugeProbe/9.9" && repU && repU.userAgent === "GaugeProbe/9.9") {
+  console.log("PASS --user-agent sent as custom UA"); pass++
+} else { console.log("FAIL --user-agent seenUA=" + seenUA); fail++ }
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

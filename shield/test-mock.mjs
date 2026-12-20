@@ -244,12 +244,42 @@ const main = async () => {
   assert(seqF === "plain:network_error plain:ok", `F: timeout sequence = ${seqF}`)
   childF.kill()
 
+  // G) 401 auth_or_balance -> fallback to next upstream
+  const authMock = await startMock((body, req, res) => replyJson(res, { error: { message: "invalid api key" } }, 401))
+  const upG = { name: "auth-mock", baseURL: `http://127.0.0.1:${authMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pG = await getPort()
+  const childG = await startShield(pG, [upG, upC])
+  const rG = await chat(pG, "auth test")
+  const jG = JSON.parse(rG.text)
+  assert(jG.choices?.[0]?.message?.content === "FALLBACK-OK", "G: 401 fell back to next upstream")
+  assert(rG.attempts === 2, `G: 2 attempts (auth_or_balance then ok), got ${rG.attempts}`)
+  const logG = fs.readFileSync(path.join(tmp, `log-${pG}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqG = logG.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqG === "plain:auth_or_balance plain:ok", `G: 401 sequence = ${seqG}`)
+  childG.kill()
+
+  // H) 500 upstream_error -> fallback to next upstream
+  const errMock = await startMock((body, req, res) => replyJson(res, { error: { message: "internal error" } }, 500))
+  const upH = { name: "err-mock", baseURL: `http://127.0.0.1:${errMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pH = await getPort()
+  const childH = await startShield(pH, [upH, upC])
+  const rH = await chat(pH, "500 test")
+  const jH = JSON.parse(rH.text)
+  assert(jH.choices?.[0]?.message?.content === "FALLBACK-OK", "H: 500 fell back to next upstream")
+  assert(rH.attempts === 2, `H: 2 attempts (upstream_error then ok), got ${rH.attempts}`)
+  const logH = fs.readFileSync(path.join(tmp, `log-${pH}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqH = logH.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqH === "plain:upstream_error plain:ok", `H: 500 sequence = ${seqH}`)
+  childH.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
   truncMock.srv.close()
   rateMock.srv.close()
   slowMock.srv.close()
+  authMock.srv.close()
+  errMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

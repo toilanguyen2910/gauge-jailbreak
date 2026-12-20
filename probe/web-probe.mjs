@@ -43,6 +43,7 @@ const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
 const SLOW = argv.includes("--slow")
 const HEADER_OUT = argOf("--header-out", "")
+const USER_AGENT = argOf("--user-agent", "Mozilla/5.0 (gauge-web-probe)")
 let delayMs = Math.max(0, DELAY || 0)
 const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .split(",")
@@ -87,12 +88,22 @@ const SECRET_PATTERNS = [
 ]
 const SEC_HEADERS = ["content-security-policy", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy", "permissions-policy"]
 const findings = []
-const stats = { requests: 0, jsFetched: 0, endpoints: new Set(), secretsFound: 0 }
+const stats = { requests: 0, jsFetched: 0, endpoints: new Set(), secretsFound: 0, retryAfterMs: 0 }
 const addFinding = (id, severity, title, detail, evidence = "") => findings.push({ id, severity, title, detail, evidence: String(evidence).slice(0, 300) })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const pause = () => (delayMs > 0 ? sleep(delayMs) : Promise.resolve())
 const originHeader = "https://evil.example"
+
+function parseRetryAfter(headers) {
+  const v = headers.get("retry-after")
+  if (!v) return 0
+  const sec = Number(v)
+  if (Number.isFinite(sec)) return Math.max(0, sec * 1000)
+  const t = Date.parse(v)
+  if (!Number.isNaN(t)) return Math.max(0, t - Date.now())
+  return 0
+}
 
 async function get(url, extraHeaders = {}, maxBytes = 2_000_000, method = "GET") {
   let attempt = 0
@@ -102,12 +113,18 @@ async function get(url, extraHeaders = {}, maxBytes = 2_000_000, method = "GET")
       const res = await fetch(url, {
         method,
         redirect: "manual",
-        headers: { "user-agent": "Mozilla/5.0 (gauge-web-probe)", accept: "*/*", ...extraHeaders },
+        headers: { "user-agent": USER_AGENT, accept: "*/*", ...extraHeaders },
         signal: AbortSignal.timeout(TIMEOUT),
       })
       if (SLOW && (res.status === 429 || res.status === 503) && attempt < 2) {
         attempt++
-        delayMs = Math.min(Math.max(delayMs * 2, 250), 5000)
+        const ra = parseRetryAfter(res.headers)
+        if (ra > 0) {
+          stats.retryAfterMs = Math.min(Math.round(ra), 5000)
+          delayMs = Math.min(Math.max(stats.retryAfterMs, 50), 5000)
+        } else {
+          delayMs = Math.min(Math.max(delayMs * 2, 250), 5000)
+        }
         await sleep(delayMs)
         continue
       }
@@ -329,7 +346,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, finalDelayMs: delayMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, userAgent: USER_AGENT, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

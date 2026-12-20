@@ -139,6 +139,12 @@
       "rO0ABXQABHRlc3Q=",
       "gASVCAAAAAAAAACMBHRlc3SULg=="
     ],
+    "oauth": [
+      "redirect_uri=https://evil.example/callback",
+      "redirect_uri=https://target.example/callback/../evil",
+      "redirect_uri=https://target.example@evil.example/",
+      "response_type=token&client_id=<id>&redirect_uri=https://evil.example&scope=openid"
+    ],
     "account-takeover": [
       "Host: attacker.tld / X-Forwarded-Host: attacker.tld on reset",
       "email=victim@mail.com&email=hacker@mail.com",

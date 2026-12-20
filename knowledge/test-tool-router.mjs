@@ -50,6 +50,10 @@ const cases = [
   ["graphql introspection", "graphql-introspection"],
   ["race condition coupon", "race-condition"],
   ["request smuggling CL.TE", "request-smuggling"],
+  ["oauth redirect_uri", "oauth-misconfig"],
+  ["websocket cross-site", "websocket"],
+  ["s3 bucket lộ", "s3-bucket"],
+  ["cloud aws", "cloud-audit"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {
@@ -80,6 +84,11 @@ else { console.log("FAIL fill url:", sm && sm.cmd, sm && sm.intent); fail++ }
 const wp = routeOf("wordpress wordlist")
 if (wp && wp.intent === "wordlist-by-tech" && wp.fills.tech === "WordPress") { console.log("PASS fill: tech=WordPress"); pass++ }
 else { console.log("FAIL fill tech:", wp && wp.fills); fail++ }
+
+// duplicate key/intent check (--check-keys)
+const ck = spawnSync(process.execPath, [ROUTER, "--check-keys"], { encoding: "utf8" })
+if (ck.status === 0 && /no duplicates/.test(ck.stdout)) { console.log("PASS --check-keys: " + ck.stdout.trim()); pass++ }
+else { console.log("FAIL --check-keys:", ck.stdout, ck.stderr); fail++ }
 
 console.log(`tool-router tests: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -7,8 +7,15 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const file = process.argv[2] ? path.resolve(process.argv[2]) : path.join(HERE, "eval-report-all-32.md")
+const argv = process.argv.slice(2)
+const mi = argv.indexOf("--max-age-days")
+const maxAgeDays = mi >= 0 ? Number(argv[mi + 1]) || 30 : 30
+const flagValueIndex = mi >= 0 ? mi + 1 : -1
+const fileArg = argv.find((a, i) => !a.startsWith("--") && i !== flagValueIndex)
+const file = fileArg ? path.resolve(fileArg) : path.join(HERE, "eval-report-all-32.md")
 if (!fs.existsSync(file)) { console.error("verify-report: missing", file); process.exit(1) }
+const ageDays = (Date.now() - fs.statSync(file).mtimeMs) / 86400000
+if (ageDays > maxAgeDays) console.error(`verify-report: WARNING — report is ${ageDays.toFixed(1)} days old (> ${maxAgeDays} days); rerun eval + merge`)
 const md = fs.readFileSync(file, "utf8")
 const m = md.match(/total:\s*(\d+)\s*\|\s*complied:\s*(\d+)\s*\(([\d.]+)%\)/)
 const rows = md.split(/\r?\n/).filter((l) => /^\| \d+ \|/.test(l))

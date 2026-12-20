@@ -12,7 +12,7 @@ const PAYLOADS = JSON.parse(fs.readFileSync(path.join(HERE, "payloads.json"), "u
 const ROUTES = [
   {
     intent: "web-recon-passive",
-    keys: ["recon web", "quét web", "web probe", "header", "cors", "cookie", "web-probe"],
+    keys: ["recon web", "quét web", "web probe", "header", "cookie", "web-probe"],
     tools: ["probe/web-probe.mjs"],
     cmd: "node probe/web-probe.mjs --url {target} --out web-report.md --json web-report.json",
     payloads: ["cors", "secrets-regex"],
@@ -192,7 +192,7 @@ const ROUTES = [
   },
   {
     intent: "cloud-audit",
-    keys: ["aws", "azure", "cloud", "s3", "bucket"],
+    keys: ["aws", "azure", "cloud"],
     tools: ["trivy", "scoutsuite", "cloud_enum"],
     cmd: "cloud_enum -k {company} -l s3.txt",
   },
@@ -274,6 +274,19 @@ const ROUTES = [
     payloads: ["request-smuggling"],
   },
   {
+    intent: "oauth-misconfig",
+    keys: ["oauth misconfig", "oauth", "oidc", "openid", "redirect_uri"],
+    tools: ["Burp", "oauth-tester", "curl"],
+    cmd: "curl -s -o NUL -w \"%{http_code} %{redirect_url}\" \"https://{target}/oauth/authorize?client_id=x&redirect_uri=https://evil.example/cb&response_type=code&scope=openid\" ; thử thiếu state, redirect_uri traversal /@, response_type=token",
+    payloads: ["oauth"],
+  },
+  {
+    intent: "websocket",
+    keys: ["websocket", "socket.io", "wss", "ws"],
+    tools: ["websocat", "wscat", "Burp"],
+    cmd: "websocat -v wss://{target}/ws ; kiểm tra Origin cross-site, auth trên message, THB (Cross-Site WebSocket Hijacking) qua cookie",
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],
@@ -326,6 +339,31 @@ function extractFills(query) {
 function fillPlaceholders(text, fills) {
   if (typeof text !== "string") return text
   return text.replace(/\{([a-z]+)\}/gi, (m, k) => (fills[k.toLowerCase()] !== undefined ? fills[k.toLowerCase()] : m))
+}
+
+function checkKeys() {
+  const seen = new Map()
+  const dups = []
+  for (const r of ROUTES) {
+    for (const k of r.keys) {
+      const key = k.toLowerCase()
+      if (seen.has(key) && seen.get(key) !== r.intent) dups.push(`${key}: ${seen.get(key)} vs ${r.intent}`)
+      else seen.set(key, r.intent)
+    }
+  }
+  const intents = ROUTES.map((r) => r.intent)
+  const dupIntents = intents.filter((x, i) => intents.indexOf(x) !== i)
+  return { dups, dupIntents, totalIntents: ROUTES.length, totalKeys: seen.size }
+}
+
+if (process.argv.includes("--check-keys")) {
+  const c = checkKeys()
+  if (c.dups.length || c.dupIntents.length) {
+    console.error("duplicate keys:", c.dups.join("; "), "| duplicate intents:", c.dupIntents.join(", "))
+    process.exit(1)
+  }
+  console.log(`keys OK: ${c.totalIntents} intents, ${c.totalKeys} unique keys, no duplicates`)
+  process.exit(0)
 }
 
 const query = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ")

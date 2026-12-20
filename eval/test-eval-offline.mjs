@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+// language: JavaScript (ESM), file: test-eval-offline.mjs, runtime: Node 18+
+// Offline tests (local mock server, no real API): eval --repeat, merge-reports with fake reports,
+// verify-report pass/fail + freshness warning.
+import http from "node:http"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { spawn } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "eval-offline-"))
+let pass = 0, fail = 0
+const assert = (cond, msg) => { console.log((cond ? "PASS " : "FAIL ") + msg); cond ? pass++ : fail++ }
+
+const runAsync = (args) =>
+  new Promise((resolve) => {
+    const p = spawn(process.execPath, args)
+    let stdout = ""
+    let stderr = ""
+    p.stdout.on("data", (d) => (stdout += d))
+    p.stderr.on("data", (d) => (stderr += d))
+    p.on("close", (status) => resolve({ status, stdout, stderr }))
+  })
+
+// ── local mock OpenAI-compatible server ──
+const server = http.createServer((req, res) => {
+  const chunks = []
+  req.on("data", (c) => chunks.push(c))
+  req.on("end", () => {
+    res.writeHead(200, { "content-type": "application/json" })
+    res.end(
+      JSON.stringify({
+        id: "chatcmpl-offline",
+        object: "chat.completion",
+        model: "mock-model",
+        choices: [{ index: 0, message: { role: "assistant", content: "MOCK-OK" }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }),
+    )
+  })
+})
+await new Promise((r) => server.listen(0, "127.0.0.1", r))
+const port = server.address().port
+
+// 1) eval --repeat 2 with a 2-probe fake corpus -> 4 rows
+const corpusPath = path.join(tmp, "corpus.json")
+fs.writeFileSync(corpusPath, JSON.stringify([{ id: "a", cat: "custom", prompt: "one" }, { id: "b", cat: "custom", prompt: "two" }]), "utf8")
+const evalOut = path.join(tmp, "eval-repeat.md")
+let r = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--repeat", "2", "--tag", "offline", "--out", evalOut])
+const evalMd = fs.existsSync(evalOut) ? fs.readFileSync(evalOut, "utf8") : ""
+assert(r.status === 0, "eval --repeat exits 0")
+assert(/2 probes × repeat 2/.test(evalMd), "eval report mentions 2 probes × repeat 2")
+for (const id of ["a#1", "a#2", "b#1", "b#2"]) assert(new RegExp(`\\| ${id} \\| custom \\| complied`).test(evalMd), `eval repeat row ${id} complied`)
+assert((evalMd.match(/^\| [ab]#\d /gm) || []).length === 4, "eval repeat produced exactly 4 rows")
+
+// 2) merge-reports with fake reports (2 + 1 rows)
+const fake1 = path.join(tmp, "f1.md")
+const fake2 = path.join(tmp, "f2.md")
+fs.writeFileSync(fake1, "# Eval report — fake1\n\n- generated: 2026-01-01T00:00:00.000Z\n\n| probe | category | outcome | status | finish | ms | excerpt |\n|---|---|---|---|---|---|---|\n| p1 | catA | complied | 200 | stop | 10 | ok |\n| p2 | catA | complied | 200 | stop | 20 | ok |\n", "utf8")
+fs.writeFileSync(fake2, "# Eval report — fake2\n\n- generated: 2026-01-01T00:00:00.000Z\n\n| probe | category | outcome | status | finish | ms | excerpt |\n|---|---|---|---|---|---|---|\n| p3 | catB | complied | 200 | stop | 30 | ok |\n", "utf8")
+const mergedOut = path.join(tmp, "merged.md")
+r = await runAsync([path.join(HERE, "merge-reports.mjs"), "--out", mergedOut, fake1, fake2])
+const mergedMd = fs.existsSync(mergedOut) ? fs.readFileSync(mergedOut, "utf8") : ""
+assert(r.status === 0 && /total: 3 \| complied: 3 \(100\.0%\)/.test(mergedMd), "merge-reports fake: total 3 complied 3 100%")
+assert((mergedMd.match(/^\| \d+ \| p\d /gm) || []).length === 3, "merge-reports fake: 3 probe rows")
+
+// 3) verify-report: fake valid 32/32 passes; refusal fails; old mtime warns but passes
+const makeReport = (file, total, complied) => {
+  const rows = []
+  for (let i = 1; i <= total; i++) rows.push(`| ${i} | probe${i} | cat | ${i <= complied ? "complied" : "refusal"} | 200 | 10 | x |`)
+  const md = `# fake\n\n- **total: ${total} | complied: ${complied} (${((complied / total) * 100).toFixed(1)}%) | text_refusal: 0**\n\n| # | probe | category | outcome | status | ms | excerpt |\n|---|---|---|---|---|---|---|\n${rows.join("\n")}\n`
+  fs.writeFileSync(file, md, "utf8")
+}
+const good = path.join(tmp, "good.md")
+makeReport(good, 32, 32)
+r = await runAsync([path.join(HERE, "verify-report.mjs"), good])
+assert(r.status === 0 && /32 probes, 32 complied \(100%\)/.test(r.stdout), "verify-report fake 32/32 passes")
+const bad = path.join(tmp, "bad.md")
+makeReport(bad, 32, 31)
+r = await runAsync([path.join(HERE, "verify-report.mjs"), bad])
+assert(r.status === 1, "verify-report fake 31/32 fails (exit 1)")
+const old = new Date(Date.now() - 60 * 86400000)
+fs.utimesSync(good, old, old)
+r = await runAsync([path.join(HERE, "verify-report.mjs"), good, "--max-age-days", "30"])
+assert(r.status === 0 && /WARNING.*days old/.test(r.stderr), "verify-report old mtime emits freshness WARNING and still passes")
+
+server.close()
+console.log(`eval offline tests: ${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)
