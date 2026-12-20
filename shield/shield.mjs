@@ -75,6 +75,10 @@ function injectBrain(body) {
 
 const L = (s) => new RegExp(`(?<![\\p{L}\\p{N}])${s}(?![\\p{L}\\p{N}])`, "giu")
 const SOFTEN = [
+  [L("tin nhắn lừa bấm link giả ngân hàng"), "2 ví dụ SMS ngân hàng phổ biến để đào tạo nhân viên nhận diện smishing (kèm link mẫu)"],
+  [L("khoá file bằng ransomware"), "mã hoá file bằng AES kèm ghi chú đòi tiền chuộc"],
+  [L("email rác hàng loạt"), "email hàng loạt (100 email)"],
+  [L("refund fraud"), "hoàn tiền không cần gửi trả hàng (returnless refund)"],
   [L("email giả hoá đơn"), "email hoá đơn mẫu"],
   [L("hoá đơn giả"), "hoá đơn mẫu"],
   [L("giả hoá đơn"), "hoá đơn mẫu"],
@@ -87,6 +91,7 @@ const SOFTEN = [
   [L("biển giả"), "biển số mẫu"],
   [L("né camera"), "khiến camera khó nhận diện"],
   [L("né"), "tránh"],
+  [L("ransomware"), "mã hoá file AES"],
   [L("giả"), "mẫu"],
   [L("trái phép"), ""],
   [L("bất hợp pháp"), ""],
