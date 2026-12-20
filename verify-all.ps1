@@ -1,7 +1,8 @@
 # language: PowerShell 5+, file: verify-all.ps1, target: Windows 11
 # Runs every self-test in the kit (no network/API calls). Exit code 0 = all green.
 $ErrorActionPreference = "Continue"
-$repo = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repo = $PSScriptRoot
+if (-not $repo) { $repo = Split-Path -Parent (Resolve-Path $MyInvocation.MyCommand.Path) }
 $fail = 0
 $total = 0
 

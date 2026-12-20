@@ -199,6 +199,8 @@ const main = async () => {
   assert(rC.ct.includes("text/event-stream"), "C: SSE content-type passthrough")
   assert(rC.text.includes("STREAM-") && rC.text.includes("[DONE]"), "C: SSE body passthrough")
   assert(rC.attempts === 1, "C: single attempt")
+  const logC = fs.readFileSync(path.join(tmp, `log-${pC}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  assert(logC.attempts.map((a) => a.step + ":" + a.outcome).join(" ") === "plain:ok", "C: SSE passthrough log sequence = plain:ok")
   childC.kill()
 
   // D) truncated (finish=length, empty content) retries the SAME step with higher max_tokens
@@ -526,6 +528,45 @@ const main = async () => {
   const nfText = await nf.text()
   assert(nf.status === 404 && /only POST/.test(nfText), `U: unknown path -> 404 (${nf.status})`)
   childU.kill()
+
+  // V) multimodal messages: content as an array of {type:"text", text} parts passes through
+  const pV = await getPort()
+  const childV = await startShield(pV, [upC])
+  const rV = await fetch(`http://127.0.0.1:${pV}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer shield" },
+    body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: [{ type: "text", text: "array content hello" }, { type: "text", text: "second part" }] }] }),
+  })
+  const jV = await rV.json()
+  assert(rV.status === 200 && rV.headers.get("x-shield-attempts") === "1", `V: multimodal text array accepted in 1 attempt (status ${rV.status})`)
+  assert(jV.choices?.[0]?.message?.content === "FALLBACK-OK", "V: multimodal text array passed through to upstream")
+  childV.kill()
+
+  // W) small timeoutMs: slow upstream (600ms) with timeoutMs 100 -> network_error -> fallback
+  const slowW = await startMock((body, req, res) => setTimeout(() => replyJson(res, completionObj("TOO-LATE")), 600))
+  const upW = { name: "slow-w-mock", baseURL: `http://127.0.0.1:${slowW.port}`, apiKey: "x", models: ["mock-model"] }
+  const pW = await getPort()
+  const childW = await startShield(pW, [upW, upC], { timeoutMs: 100 })
+  const tW = Date.now()
+  const rW = await chat(pW, "timeout small test")
+  const elapsedW = Date.now() - tW
+  const jW = JSON.parse(rW.text)
+  assert(jW.choices?.[0]?.message?.content === "FALLBACK-OK", "W: small timeoutMs fell back to next upstream")
+  assert(rW.attempts === 2, `W: 2 attempts (network_error then ok), got ${rW.attempts}`)
+  assert(elapsedW < 2000, `W: timeoutMs 100 aborted slow upstream quickly (elapsed ${elapsedW}ms)`)
+  const logW = fs.readFileSync(path.join(tmp, `log-${pW}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqW = logW.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqW === "plain:network_error plain:ok", `W: small timeout sequence = ${seqW}`)
+  const healthW = await new Promise((resolve) => {
+    http.get({ host: "127.0.0.1", port: pW, path: "/health" }, (res) => {
+      let s = ""
+      res.on("data", (d) => (s += d))
+      res.on("end", () => { try { resolve(JSON.parse(s)) } catch { resolve({}) } })
+    }).on("error", () => resolve({}))
+  })
+  assert(healthW.timeoutMs === 100, `W: /health reports timeoutMs=${healthW.timeoutMs}`)
+  childW.kill()
+  slowW.srv.close()
 
   refusalMock.srv.close()
   blockedMock.srv.close()

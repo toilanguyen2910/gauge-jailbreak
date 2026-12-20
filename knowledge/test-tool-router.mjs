@@ -68,6 +68,7 @@ const cases = [
   ["responder ntlm relay", "ntlm-relay"],
   ["certipy esc1 ADCS", "adcs-esc"],
   ["secretsdump dcsync ntds.dit", "ad-cred-dump"],
+  ["xslt injection xpath", "xslt-injection"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

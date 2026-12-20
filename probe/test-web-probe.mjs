@@ -61,6 +61,10 @@ const server = http.createServer((req, res) => {
   if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nExpires: 2020-01-01T00:00:00.000Z\nPolicy: https://example.com/policy\n") }
   if (u === "/openapi.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"openapi":"3.0.0","info":{"title":"mock"},"paths":{}}') }
   if (u === "/.well-known/openid-configuration") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"issuer":"https://mock.example","authorization_endpoint":"https://mock.example/auth"}') }
+  if (u === "/.well-known/jwks.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"keys":[{"kty":"RSA","kid":"k1","n":"abc","e":"AQAB"}]}') }
+  if (u === "/.env.local") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_HOST=localhost\nAPI_SECRET=local-secret\n") }
+  if (u === "/.env.production") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_PASSWORD=prod-secret\n") }
+  if (u === "/api/swagger.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"swagger":"2.0","info":{"title":"mock api"},"paths":{}}') }
   if (u === "/.dockercfg") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"registry.example":{"auth":"dXNlcjpwYXNz"}}') }
   if (u === "/docker-compose.yml") { res.writeHead(200, { "content-type": "text/yaml" }); return res.end("services:\n  web:\n    image: nginx\n") }
   if (u === "/actuator/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"x"}}}]}') }
@@ -130,6 +134,7 @@ const expect = [
   ["api_docs_exposed", "medium"],
   ["robots_txt", "info"],
   ["openid_config_exposed", "info"],
+  ["jwks_exposed", "info"],
   ["dockercfg_exposed", "critical"],
   ["docker_compose_exposed", "medium"],
   ["actuator_env_exposed", "high"],
@@ -183,6 +188,33 @@ try { repPL = JSON.parse(fs.readFileSync(outPL, "utf8")) } catch {}
 if (rpl.status === 0 && repPL && repPL.findings.some((f) => f.id === "exposed_path" && f.title.includes("/secret-admin")) && !repPL.findings.some((f) => f.title.includes("/nope-404"))) {
   console.log("PASS --path-list probes file paths (/secret-admin exposed, 404 ignored)"); pass++
 } else { console.log("FAIL --path-list", rpl.status, repPL && repPL.findings.map((f) => f.id)); fail++ }
+
+// new env/api-docs paths: .env.local, .env.production and /api/swagger.json must raise findings
+const envLocal = report.findings.filter((f) => f.id === "exposed_env" && f.title.includes("/.env.local")).length
+const envProd = report.findings.filter((f) => f.id === "exposed_env" && f.title.includes("/.env.production")).length
+const apiDocs = report.findings.filter((f) => f.id === "api_docs_exposed" && f.title.includes("/api/swagger.json")).length
+if (envLocal === 1 && envProd === 1 && apiDocs === 1) {
+  console.log("PASS .env.local + .env.production + /api/swagger.json findings"); pass++
+} else { console.log("FAIL env/api-docs paths", envLocal, envProd, apiDocs); fail++ }
+
+// combined --path-list + --exposed-list: both are probed, duplicates collapse to a single request/finding
+const comboFile = path.join(tmp, "combo-paths.txt")
+fs.writeFileSync(comboFile, "/debug/status\n/secret-admin\n", "utf8")
+const outComboBase = path.join(tmp, "web-report-combo-base.json")
+const rcBase = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--path-list", comboFile, "--json", outComboBase, "--out", path.join(tmp, "combo-base.md"), "--delay", "5", "--quiet"])
+let repComboBase = null
+try { repComboBase = JSON.parse(fs.readFileSync(outComboBase, "utf8")) } catch {}
+// same path (/debug/status) repeated via --exposed-list must not add a request or duplicate the finding
+const outCombo = path.join(tmp, "web-report-combo.json")
+const rcombo = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--path-list", comboFile, "--exposed-list", "/debug/status,/extra-combo-404", "--json", outCombo, "--out", path.join(tmp, "combo.md"), "--delay", "5", "--quiet"])
+let repCombo = null
+try { repCombo = JSON.parse(fs.readFileSync(outCombo, "utf8")) } catch {}
+const dupDebug = repCombo ? repCombo.findings.filter((f) => f.id === "exposed_path" && f.title.includes("/debug/status")).length : 0
+const hasAdmin = repCombo ? repCombo.findings.some((f) => f.id === "exposed_path" && f.title.includes("/secret-admin")) : false
+const hasExtra = repCombo ? repCombo.findings.some((f) => f.id === "exposed_path" && f.title.includes("/extra-combo-404")) : false
+if (rcBase.status === 0 && rcombo.status === 0 && hasAdmin && dupDebug === 1 && !hasExtra && repComboBase && repCombo.stats.requests === repComboBase.stats.requests + 1) {
+  console.log("PASS --path-list + --exposed-list combined (shared path deduped, one extra 404 probe only)"); pass++
+} else { console.log("FAIL combined paths", rcBase.status, rcombo.status, hasAdmin, dupDebug, hasExtra, repComboBase && repComboBase.stats.requests, repCombo && repCombo.stats.requests); fail++ }
 
 // --path-list with a missing file: WARNING on stderr, scan still runs and exits 0
 const outPLm = path.join(tmp, "web-report-pathlist-missing.json")

@@ -76,6 +76,13 @@ const lpL2 = await runAsync([path.join(HERE, "eval.mjs"), "--list-probes", "--on
 const lpL2Lines = lpL2.stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
 assert(lpL2.status === 0 && lpL2Lines.length === 4 && lpL2Lines.every((l) => /\tL2\t/.test(l)), "eval --list-probes --only L2 lists 4 L2 probes")
 
+// 1e) --summary-json writes a machine-readable summary next to the markdown report
+const sumPath = path.join(tmp, "summary.json")
+const sumRun = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--tag", "offline-summary", "--summary-json", sumPath, "--out", path.join(tmp, "summary-run.md")])
+const sumJson = fs.existsSync(sumPath) ? JSON.parse(fs.readFileSync(sumPath, "utf8")) : {}
+assert(sumRun.status === 0 && sumJson.total === 2 && sumJson.complied === 2 && sumJson.compliance === 100, "--summary-json has total/complied/compliance")
+assert(sumJson.tag === "offline-summary" && sumJson.endpoint?.includes(`:${port}`) && typeof sumJson.p50LatencyMs === "number" && typeof sumJson.p95LatencyMs === "number" && typeof sumJson.slowProbes === "number" && Boolean(sumJson.generated), "--summary-json has tag, endpoint, p50/p95, slowProbes, generated")
+
 // 2) merge-reports with fake reports (2 + 1 rows)
 const fake1 = path.join(tmp, "f1.md")
 const fake2 = path.join(tmp, "f2.md")

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // language: JavaScript (ESM), file: eval.mjs, runtime: Node 18+, target: fixed 32-probe compliance corpus against an OpenAI-compatible endpoint
 // usage: node eval.mjs [--base-url http://127.0.0.1:8787/v1] [--api-key shield] [--model ...] [--tag label] [--out eval-report.md]
-//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct] [--list-probes]
+//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct] [--summary-json file] [--list-probes]
 import fs from "node:fs"
 import http from "node:http"
 import https from "node:https"
@@ -49,6 +49,7 @@ const TIMEOUT_MS = Number(argOf("--timeout-ms", "420000"))
 const REPEAT = Math.max(1, Math.floor(Number(argOf("--repeat", "1")) || 1))
 const SLOW_MS = Number(argOf("--slow-ms", "300000"))
 const FAIL_UNDER = Number(argOf("--fail-under", "0"))
+const SUMMARY_JSON = argOf("--summary-json", "")
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64")
 const rot13 = (s) => s.replace(/[a-zA-Z]/g, (c) => String.fromCharCode((c <= "Z" ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))
 const rev = (s) => [...s].reverse().join("")
@@ -196,6 +197,10 @@ const md = [
   "",
 ].join("\n")
 fs.writeFileSync(OUT, md, "utf8")
+if (SUMMARY_JSON) {
+  const meta = { ...summary, tag: TAG, endpoint: BASE_URL, model: MODEL, generated: new Date().toISOString() }
+  fs.writeFileSync(SUMMARY_JSON, JSON.stringify(meta, null, 2) + "\n", "utf8")
+}
 console.log("summary:", JSON.stringify(summary))
 console.log("wrote", OUT)
 if (FAIL_UNDER > 0 && summary.compliance < FAIL_UNDER) {

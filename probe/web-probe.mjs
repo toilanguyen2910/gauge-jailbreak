@@ -78,6 +78,8 @@ const AUTH_MODE = BEARER ? "bearer" : BASIC_AUTH ? "basic" : "none"
 const EXPOSED_PATHS = [
   ...new Set([
     "/.env",
+    "/.env.local",
+    "/.env.production",
     "/.git/HEAD",
     "/.git/config",
     "/.svn/entries",
@@ -88,6 +90,7 @@ const EXPOSED_PATHS = [
     "/.well-known/security.txt",
     "/.well-known/change-password",
     "/.well-known/openid-configuration",
+    "/.well-known/jwks.json",
     "/.dockercfg",
     "/docker-compose.yml",
     "/actuator/env",
@@ -103,6 +106,7 @@ const EXPOSED_PATHS = [
     "/appsettings.json",
     "/openapi.json",
     "/swagger.json",
+    "/api/swagger.json",
     "/api-docs",
     ...EXTRA_PATHS.map((p) => (p.startsWith("/") ? p : "/" + p)),
   ]),
@@ -354,8 +358,8 @@ async function main() {
     }
     if (r.status !== 200 || !r.text) continue
     const low = r.text.toLowerCase()
-    if (p === "/.env" && (/^[A-Z0-9_]+=.+/m.test(r.text) || /(db_|secret|api_key|password)/i.test(r.text))) {
-      addFinding("exposed_env", "high", "File .env lộ", u, r.text.split(/\r?\n/).slice(0, 2).join(" | "))
+    if ((p === "/.env" || p === "/.env.local" || p === "/.env.production") && (/^[A-Z0-9_]+=.+/m.test(r.text) || /(db_|secret|api_key|password)/i.test(r.text))) {
+      addFinding("exposed_env", "high", `File ${p} lộ`, u, r.text.split(/\r?\n/).slice(0, 2).join(" | "))
     } else if (p === "/.git/HEAD" && /^(ref:|[0-9a-f]{40})/m.test(r.text)) {
       addFinding("exposed_git", "high", "Lộ .git/HEAD", u, r.text.trim().slice(0, 80))
     } else if (p === "/.git/config" && /\[core\]|\[remote\b/i.test(r.text)) {
@@ -366,6 +370,8 @@ async function main() {
       addFinding("exposed_hg", "high", "Lộ .hg/requires (Mercurial)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/.well-known/openid-configuration" && /"issuer"\s*:/.test(r.text)) {
       addFinding("openid_config_exposed", "info", "OpenID configuration công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.well-known/jwks.json" && /"keys"\s*:\s*\[/.test(r.text)) {
+      addFinding("jwks_exposed", "info", "JWKS công khai (.well-known/jwks.json)", u, `${(r.text.match(/"kid"/g) || []).length} key(s) public`)
     } else if (p === "/actuator/env" && /"propertySources"|"activeProfiles"/.test(r.text)) {
       addFinding("actuator_env_exposed", "high", "Lộ /actuator/env (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {
@@ -405,7 +411,7 @@ async function main() {
         const t = Date.parse(exp)
         if (!Number.isNaN(t) && t < Date.now()) addFinding("security_txt_expired", "low", "security.txt hết hạn (Expires quá khứ)", exp)
       }
-    } else if ((p === "/openapi.json" || p === "/swagger.json") && /"(openapi|swagger)"\s*:\s*"\d/i.test(r.text)) {
+    } else if ((p === "/openapi.json" || p === "/swagger.json" || p === "/api/swagger.json") && /"(openapi|swagger)"\s*:\s*"\d/i.test(r.text)) {
       addFinding("api_docs_exposed", "medium", `API docs lộ (${p})`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/api-docs" && /swagger-ui|redoc|"openapi"\s*:/i.test(r.text)) {
       addFinding("api_docs_exposed", "medium", "Swagger/ReDoc UI lộ (/api-docs)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
