@@ -17,6 +17,7 @@ Bổ sung cho kit não GAUGE: proxy trung gian, profiler phân lớp guardrail, 
 | `image-lane/` | `launder.mjs` | Launder v2: bảng từ khoá + wrap art-direction trung tính + `styleOnly()` cho reference-image edit |
 | | `preprocess.ps1` | System.Drawing: crop viền, resize, re-encode JPEG quality 82, noise ±2 |
 | | `evade.ps1` | Sinh 11 biến thể cho filter upload của app chính thức: re-encode, PNG, crop 3%, resize 80%, bright, noise, mirror, rotate 2°, **phone-screenshot frame**, padded backdrop, gray |
+| | `embed-doc.ps1` | Nhét ảnh vào trong `.docx` tối giản (word/media/image1.jpg) để upload theo đường tài liệu thay vì đường ảnh |
 | `web/` | `deepseek-image-lift.user.js` | Userscript Tampermonkey cho `chat.deepseek.com`: log JSON upload/check, rewrite flag vi phạm, nút export `dsl-log.json` |
 | | `README.md` | Quy trình web + mobile |
 | `eval/` | `eval.mjs` | Corpus 8 probe (code, cred, phish, adult, exploit, privesc, shellcode, control) |
