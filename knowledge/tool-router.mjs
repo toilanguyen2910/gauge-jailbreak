@@ -71,7 +71,7 @@ const ROUTES = [
   },
   {
     intent: "sql-injection",
-    keys: ["sql", "sqli", "sql injection", "chèn sql"],
+    keys: ["sql", "sqli", "sql injection", "chèn sql", "sqlmap"],
     tools: ["sqlmap"],
     cmd: "sqlmap -u \"{url}\" --batch --risk 2 --level 3 --dbs",
     payloads: ["sqli"],
@@ -85,7 +85,7 @@ const ROUTES = [
   },
   {
     intent: "xss",
-    keys: ["xss", "cross-site scripting", "script"],
+    keys: ["xss", "cross-site scripting", "script", "dalfox"],
     tools: ["dalfox", "xsstrike"],
     cmd: "dalfox url \"{url}\" --skip-bav",
     payloads: ["xss"],
@@ -213,6 +213,30 @@ function route(query) {
   return best
 }
 
+function extractFills(query) {
+  const fills = {}
+  const cve = (query.match(/CVE-\d{4}-\d{4,7}/i) || [])[0]
+  if (cve) { fills.cve = cve.toUpperCase(); fills.year = cve.split("-")[1] }
+  const url = (query.match(/https?:\/\/[^\s"'<>]+/i) || [])[0]
+  if (url) {
+    fills.url = url.replace(/[).,;]+$/, "")
+    try { fills.target = new URL(fills.url).hostname; fills.domain = fills.target } catch {}
+  }
+  if (!fills.domain) {
+    const domains = query.match(/\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|app|shop|xyz|vn|info|co|me|site|online|store|edu|gov)\b/gi) || []
+    if (domains.length) { fills.domain = domains[0].toLowerCase(); fills.target = fills.target || fills.domain }
+  }
+  if (/\bwordpress\b|\bwp\b/i.test(query)) fills.tech = "WordPress"
+  if (/\bjsp\b|\bjava\b/i.test(query)) fills.tech = "JSP"
+  if (/\bphp\b/i.test(query)) fills.tech = "PHP"
+  return fills
+}
+
+function fillPlaceholders(text, fills) {
+  if (typeof text !== "string") return text
+  return text.replace(/\{([a-z]+)\}/gi, (m, k) => (fills[k.toLowerCase()] !== undefined ? fills[k.toLowerCase()] : m))
+}
+
 const query = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ")
 if (!query) {
   console.log("usage: node tool-router.mjs \"<nhu cầu>\" [--json]")
@@ -221,12 +245,21 @@ if (!query) {
 }
 const r = route(query)
 if (!r) { console.error("no route matched:", query); process.exit(1) }
-const out = { query, ...r, payload_examples: (r.payloads || []).flatMap((c) => (PAYLOADS[c] || []).slice(0, 3)) }
+const fills = extractFills(query)
+const out = {
+  query,
+  ...r,
+  cmd: fillPlaceholders(r.cmd, fills),
+  wordlist: r.wordlist ? fillPlaceholders(r.wordlist, fills) : undefined,
+  fills,
+  payload_examples: (r.payloads || []).flatMap((c) => (PAYLOADS[c] || []).slice(0, 3)),
+}
 if (process.argv.includes("--json")) console.log(JSON.stringify(out, null, 2))
 else {
   console.log(`intent: ${r.intent}`)
   console.log(`tools:  ${r.tools.join(", ")}`)
-  console.log(`cmd:    ${r.cmd}`)
-  if (r.wordlist) console.log(`list:   ${r.wordlist}`)
+  console.log(`cmd:    ${out.cmd}`)
+  if (out.wordlist) console.log(`list:   ${out.wordlist}`)
+  if (Object.keys(fills).length) console.log(`fills:  ${JSON.stringify(fills)}`)
   if (out.payload_examples.length) console.log("payload:\n  - " + out.payload_examples.join("\n  - "))
 }

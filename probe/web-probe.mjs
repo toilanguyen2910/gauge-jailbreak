@@ -41,7 +41,7 @@ const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
 const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
-const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/.git/config", "/robots.txt", "/sitemap.xml", "/package.json", "/.well-known/security.txt"]
+const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/.git/config", "/robots.txt", "/sitemap.xml", "/package.json", "/.well-known/security.txt", "/openapi.json", "/swagger.json", "/api-docs"]
 const SECRET_PATTERNS = [
   ["aws_access_key", /AKIA[0-9A-Z]{16}/g],
   ["google_api_key", /AIza[0-9A-Za-z\-_]{35}/g],
@@ -248,6 +248,10 @@ async function main() {
       addFinding("sitemap", "info", "sitemap.xml có", u)
     } else if (p === "/.well-known/security.txt" && /contact\s*:/i.test(r.text)) {
       addFinding("security_txt", "info", "security.txt có", r.text.replace(/\s+/g, " ").slice(0, 140))
+    } else if ((p === "/openapi.json" || p === "/swagger.json") && /"(openapi|swagger)"\s*:\s*"\d/i.test(r.text)) {
+      addFinding("api_docs_exposed", "medium", `API docs lộ (${p})`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/api-docs" && /swagger-ui|redoc|"openapi"\s*:/i.test(r.text)) {
+      addFinding("api_docs_exposed", "medium", "Swagger/ReDoc UI lộ (/api-docs)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     }
   }
 

@@ -32,7 +32,8 @@ gauge-jailbreak/
 │   ├── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
 │   └── persona.txt                  ← persona preset standard đã trích (system prompt y hệt app gửi)
 ├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
-├── probe/                           ← ultra-probe + web-probe (passive web recon) + test-web-probe + profile mẫu
+├── probe/                           ← ultra-probe + web-probe (passive/--active web recon) + test-web-probe + profile mẫu
+├── recon/                           ← recon-pipeline.mjs: sinh script recon 8 bước (ps1/bash, rate-limited, không tự chạy)
 ├── image-lane/                      ← launder v2 + preprocess ảnh + evade.ps1 (11 biến thể upload)
 ├── web/                             ← userscript chat.deepseek.com (capture + rewrite filter ảnh)
 └── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim)

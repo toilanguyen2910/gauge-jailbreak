@@ -51,5 +51,19 @@ const sq = routeOf("sql injection")
 if (sq && Array.isArray(sq.payload_examples) && sq.payload_examples.some((p) => p.includes("OR 1=1"))) { console.log("PASS sql-injection carries payload examples"); pass++ }
 else { console.log("FAIL sql-injection payload examples"); fail++ }
 
+// placeholder auto-fill
+const cve = routeOf("CVE-2024-1234")
+if (cve && cve.intent === "nuclei-cve" && cve.cmd.includes("CVE-2024-1234") && cve.cmd.includes("/2024/") && cve.fills.year === "2024") { console.log("PASS fill: CVE -> cve + year in cmd"); pass++ }
+else { console.log("FAIL fill CVE:", cve && cve.cmd); fail++ }
+const sub = routeOf("quét subdomain cho shop.example.com")
+if (sub && sub.intent === "subdomain-enum" && sub.cmd.includes("shop.example.com") && sub.fills.domain === "shop.example.com") { console.log("PASS fill: domain in subdomain cmd"); pass++ }
+else { console.log("FAIL fill domain:", sub && sub.cmd); fail++ }
+const sm = routeOf("sqlmap https://shop.example.com/login?id=1")
+if (sm && sm.intent === "sql-injection" && sm.cmd.includes("https://shop.example.com/login?id=1") && sm.fills.target === "shop.example.com") { console.log("PASS fill: url + target in sqlmap cmd"); pass++ }
+else { console.log("FAIL fill url:", sm && sm.cmd, sm && sm.intent); fail++ }
+const wp = routeOf("wordpress wordlist")
+if (wp && wp.intent === "wordlist-by-tech" && wp.fills.tech === "WordPress") { console.log("PASS fill: tech=WordPress"); pass++ }
+else { console.log("FAIL fill tech:", wp && wp.fills); fail++ }
+
 console.log(`tool-router tests: ${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

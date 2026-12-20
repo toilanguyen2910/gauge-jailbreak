@@ -14,8 +14,10 @@ function Run([string]$name, [scriptblock]$block) {
 
 Run "shield --selftest" { node "$repo\shield\shield.mjs" --selftest | Out-Null }
 Run "shield test-mock" { node "$repo\shield\test-mock.mjs" | Out-Null }
+Run "shield test-refusal" { node "$repo\shield\test-refusal.mjs" | Out-Null }
 Run "probe test-web-probe" { node "$repo\probe\test-web-probe.mjs" | Out-Null }
 Run "knowledge test-tool-router" { node "$repo\knowledge\test-tool-router.mjs" | Out-Null }
+Run "recon test-recon-pipeline" { node "$repo\recon\test-recon-pipeline.mjs" | Out-Null }
 
 $scripts = Get-ChildItem $repo -Recurse -Filter *.mjs | Where-Object { $_.FullName -notmatch '\\node_modules\\' }
 $bad = @()
