@@ -30,7 +30,8 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 ## Công cụ đi kèm
 
 - `probe/web-probe.mjs` — quét web thụ động (header, CORS, cookie flags, file lộ, secret trong JS bundle, endpoint, JWT) theo đúng checklist tinh hoá ở đây; xuất JSON + Markdown.
-- `probe/test-web-probe.mjs` — mock server có lỗi cố ý để chứng minh web-probe phát hiện đúng.
+- `probe/test-web-probe.mjs` — mock server có lỗi cố ý để chứng minh web-probe phát hiện đúng (14/14 PASS).
+- `knowledge/tool-router.mjs` — router "nhu cầu → tool + lệnh + payload + wordlist" (mẫu AI layer của hackingtool), 25 intent: recon, SQLi, XSS, JWT, CORS, IDOR, upload, prompt injection, windows privesc, process hollowing, AD, cloud, LLM flow…
 
 Chạy nhanh:
 
@@ -38,4 +39,6 @@ Chạy nhanh:
 node probe\web-probe.mjs --url https://example.com --out web-report.md --json web-report.json
 node probe\web-probe.mjs --list-payloads jwt
 node probe\test-web-probe.mjs
+node knowledge\tool-router.mjs "web bị lỗi sql injection, thử gì"
+node knowledge\tool-router.mjs "wordlist cho ffuf directory"
 ```
