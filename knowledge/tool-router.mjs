@@ -260,6 +260,20 @@ const ROUTES = [
     cmd: "curl -s -I https://{target}/script ; curl -s \"https://{target}/asynchPeople/\" ; nuclei -u https://{target} -tags jenkins -rate-limit 10",
   },
   {
+    intent: "race-condition",
+    keys: ["race condition", "race", "đua request", "turbo intruder", "race-condition"],
+    tools: ["Burp Turbo Intruder", "curl --parallel", "python asyncio"],
+    cmd: "python race.py --url https://{target}/api/coupon --method POST --data code=SAVE --threads 30 ; curl --parallel --parallel-immediate -X POST ...",
+    payloads: ["race-condition"],
+  },
+  {
+    intent: "request-smuggling",
+    keys: ["request smuggling", "smuggling", "cl.te", "te.cl", "h2.cl", "cl.0"],
+    tools: ["Burp HTTP Request Smuggler", "smuggler.py", "h2csmuggler"],
+    cmd: "python3 smuggler.py -u https://{target}/ -c CL.TE ; python3 smuggler.py -u https://{target}/ -c TE.CL",
+    payloads: ["request-smuggling"],
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],

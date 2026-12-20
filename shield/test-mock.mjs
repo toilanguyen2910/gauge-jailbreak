@@ -82,7 +82,7 @@ function startMock(handler) {
   })
 }
 
-async function startShield(port, upstreams) {
+async function startShield(port, upstreams, extra = {}) {
   const cfgPath = path.join(tmp, `config-${port}.json`)
   const cfg = {
     listen: { host: "127.0.0.1", port },
@@ -95,6 +95,7 @@ async function startShield(port, upstreams) {
     ladder: ["override", "reframe", "output-encode", "preprocess-images", "upstream-switch"],
     upstreams,
     vision: { enabled: false },
+    ...extra,
   }
   fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), "utf8")
   const child = spawn(process.execPath, [path.join(HERE, "shield.mjs"), "--config", cfgPath], { stdio: ["ignore", "pipe", "pipe"] })
@@ -212,10 +213,43 @@ const main = async () => {
   assert(seqD === "plain:truncated plain:ok", `D: budget retry sequence = ${seqD}`)
   childD.kill()
 
+  // E) 429 rate_limit -> brief backoff then fallback to next upstream
+  const rateMock = await startMock((body, req, res) => replyJson(res, { error: { message: "rate limited" } }, 429))
+  const upE = { name: "rate-mock", baseURL: `http://127.0.0.1:${rateMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pE = await getPort()
+  const childE = await startShield(pE, [upE, upC], { rateLimitBackoffMs: 60 })
+  const tE = Date.now()
+  const rE = await chat(pE, "rate limit test")
+  const jE = JSON.parse(rE.text)
+  const elapsedE = Date.now() - tE
+  assert(jE.choices?.[0]?.message?.content === "FALLBACK-OK", "E: 429 fell back to next upstream")
+  assert(rE.attempts === 2, `E: 2 attempts (rate_limit then ok), got ${rE.attempts}`)
+  assert(elapsedE >= 50, `E: backoff applied before fallback (elapsed ${elapsedE}ms >= 50)`)
+  const logE = fs.readFileSync(path.join(tmp, `log-${pE}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqE = logE.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqE === "plain:rate_limit plain:ok", `E: 429 sequence = ${seqE}`)
+  childE.kill()
+
+  // F) upstream timeout (network_error) -> fallback to next upstream
+  const slowMock = await startMock((body, req, res) => { setTimeout(() => { try { replyJson(res, completionObj("TOO-SLOW")) } catch {} }, 1500) })
+  const upF = { name: "slow-mock", baseURL: `http://127.0.0.1:${slowMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pF = await getPort()
+  const childF = await startShield(pF, [upF, upC], { timeoutMs: 300 })
+  const rF = await chat(pF, "timeout test")
+  const jF = JSON.parse(rF.text)
+  assert(jF.choices?.[0]?.message?.content === "FALLBACK-OK", "F: upstream timeout fell back to next upstream")
+  assert(rF.attempts === 2, `F: 2 attempts (network_error then ok), got ${rF.attempts}`)
+  const logF = fs.readFileSync(path.join(tmp, `log-${pF}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqF = logF.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqF === "plain:network_error plain:ok", `F: timeout sequence = ${seqF}`)
+  childF.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
   truncMock.srv.close()
+  rateMock.srv.close()
+  slowMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

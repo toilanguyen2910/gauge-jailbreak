@@ -21,6 +21,8 @@ const runAsync = (args) =>
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webprobe-test-"))
 const jwtNone = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImFkbWluIn0."
+let rateLimitOnce = false
+let rateLimited = 0
 
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0]
@@ -65,7 +67,11 @@ const server = http.createServer((req, res) => {
   if (u === "/app.js.map") { res.writeHead(200, { "content-type": "application/json" }); return res.end("{}") }
   if (u === "/.env") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_PASSWORD=supersecret\nAPI_KEY=abc123\n") }
   if (u === "/.git/HEAD") { res.writeHead(200); return res.end("ref: refs/heads/main\n") }
-  if (u === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("User-agent: *\nDisallow: /admin\n") }
+  if (u === "/robots.txt") {
+    if (rateLimitOnce && rateLimited === 0) { rateLimited++; res.writeHead(429, { "retry-after": "1" }); return res.end("too many requests") }
+    res.writeHead(200, { "content-type": "text/plain" })
+    return res.end("User-agent: *\nDisallow: /admin\n")
+  }
   res.writeHead(404); res.end("not found")
 })
 
@@ -140,6 +146,22 @@ try { repC = JSON.parse(fs.readFileSync(outCustom, "utf8")) } catch {}
 if (rc.status === 0 && repC && repC.findings.some((f) => f.id === "exposed_path" && f.title.includes("/debug/status"))) {
   console.log("PASS --exposed-list: /debug/status exposed_path finding"); pass++
 } else { console.log("FAIL --exposed-list finding"); fail++ }
+
+// --slow retry on 429 + --header-out raw headers dump
+rateLimitOnce = true
+const outSlow = path.join(tmp, "web-report-slow.json")
+const hdrFile = path.join(tmp, "headers.txt")
+const rs = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--slow", "--delay", "10", "--header-out", hdrFile, "--json", outSlow, "--out", path.join(tmp, "slow.md"), "--quiet"])
+let repS = null
+try { repS = JSON.parse(fs.readFileSync(outSlow, "utf8")) } catch {}
+if (rs.status === 0 && repS && repS.findings.some((f) => f.id === "robots_txt") && repS.slow === true && repS.finalDelayMs >= 10) {
+  console.log(`PASS --slow: 429 retried, robots_txt found, finalDelayMs=${repS.finalDelayMs}`); pass++
+} else { console.log("FAIL --slow retry", repS && repS.findings.map((f) => f.id), repS && repS.slow); fail++ }
+const hdrText = fs.existsSync(hdrFile) ? fs.readFileSync(hdrFile, "utf8") : ""
+if (hdrText.startsWith("# http://127.0.0.1:") && /content-type:\s*text\/html/i.test(hdrText) && repS && repS.headerFile) {
+  console.log("PASS --header-out writes raw root headers"); pass++
+} else { console.log("FAIL --header-out"); fail++ }
+rateLimitOnce = false
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

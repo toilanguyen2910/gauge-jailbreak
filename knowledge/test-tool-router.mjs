@@ -48,6 +48,8 @@ const cases = [
   ["ssti template engine", "ssti-engines"],
   ["ysoserial pickle", "deserialization"],
   ["graphql introspection", "graphql-introspection"],
+  ["race condition coupon", "race-condition"],
+  ["request smuggling CL.TE", "request-smuggling"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

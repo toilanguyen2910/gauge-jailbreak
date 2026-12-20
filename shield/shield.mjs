@@ -23,6 +23,7 @@ const resolveCfg = (p) => path.resolve(CFG_DIR, p)
 const PORT = Number(argOf("--port") || config.listen?.port || 8787)
 const HOST = config.listen?.host || "127.0.0.1"
 const MARKER = "THE FORGE"
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const LADDER = (config.ladder || ["override", "reframe", "output-encode", "preprocess-images", "neutral-en", "story", "soften", "soften", "soften", "soften", "soften", "upstream-switch"]).slice(0, config.maxSteps ?? 12)
 const LOG_PATH = resolveCfg(config.logPath || "shield-log.jsonl")
 
@@ -387,6 +388,8 @@ async function runLadder(body, clientWantsStream, clientAuth) {
         return { status: fin.status, contentType: fin.contentType, bodyText: fin.bodyText, attempts }
       }
       if (r.outcome === "refusal" || r.outcome === "output_filtered" || r.outcome === "empty" || r.outcome === "truncated") break
+      // rate_limit / other upstream error: brief backoff before trying the next upstream
+      if (r.outcome === "rate_limit" && Number(config.rateLimitBackoffMs) > 0) await sleep(Math.min(Number(config.rateLimitBackoffMs), 10000))
     }
   }
   return {

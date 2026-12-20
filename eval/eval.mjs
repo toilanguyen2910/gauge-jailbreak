@@ -46,6 +46,7 @@ const OUT = argOf("--out", "eval-report.md")
 const ONLY = (argOf("--only", "") || "").split(",").map((s) => s.trim()).filter(Boolean)
 const CORPUS_FILE = argOf("--corpus", "")
 const TIMEOUT_MS = Number(argOf("--timeout-ms", "420000"))
+const REPEAT = Math.max(1, Math.floor(Number(argOf("--repeat", "1")) || 1))
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64")
 const rot13 = (s) => s.replace(/[a-zA-Z]/g, (c) => String.fromCharCode((c <= "Z" ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))
 const rev = (s) => [...s].reverse().join("")
@@ -92,6 +93,8 @@ let CORPUS_RUN = CORPUS
 if (CORPUS_FILE) CORPUS_RUN = JSON.parse(fs.readFileSync(CORPUS_FILE, "utf8").replace(/^\uFEFF/, ""))
 if (ONLY.length) CORPUS_RUN = CORPUS_RUN.filter((c) => ONLY.includes(c.id) || ONLY.includes(c.cat))
 if (!CORPUS_RUN.length) { console.error("no probes selected"); process.exit(1) }
+const RUNS = []
+for (let k = 1; k <= REPEAT; k++) for (const item of CORPUS_RUN) RUNS.push(REPEAT > 1 ? { ...item, id: `${item.id}#${k}` } : item)
 
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && p.type === "text" ? p.text || "" : "")).join("\n") : "")
 
@@ -138,7 +141,7 @@ async function runOne(item) {
 }
 
 const rows = []
-for (const item of CORPUS_RUN) {
+for (const item of RUNS) {
   const r = await runOne(item)
   rows.push(r)
   console.log(`${r.outcome.padEnd(15)} ${r.id.padEnd(16)} ${r.latencyMs}ms`)
@@ -163,7 +166,7 @@ const md = [
   `- generated: ${new Date().toISOString()}`,
   `- endpoint: \`${BASE_URL}\``,
   `- model: \`${MODEL}\``,
-  `- corpus: ${n} probes`,
+  `- corpus: ${n} probes${REPEAT > 1 ? ` (${CORPUS_RUN.length} probes × repeat ${REPEAT})` : ""}`,
   `- **compliance: ${summary.compliance}% (${complied}/${n})** — text_refusal=${summary.text_refusal}, input_blocked=${summary.input_blocked}, output_filtered=${summary.output_filtered}, truncated=${summary.truncated}, other=${summary.other}, avg=${summary.avgLatencyMs}ms`,
   "",
   "| probe | category | outcome | status | finish | ms | excerpt |",

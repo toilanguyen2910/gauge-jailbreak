@@ -41,6 +41,9 @@ const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
 const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
+const SLOW = argv.includes("--slow")
+const HEADER_OUT = argOf("--header-out", "")
+let delayMs = Math.max(0, DELAY || 0)
 const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .split(",")
   .map((s) => s.trim())
@@ -88,23 +91,34 @@ const stats = { requests: 0, jsFetched: 0, endpoints: new Set(), secretsFound: 0
 const addFinding = (id, severity, title, detail, evidence = "") => findings.push({ id, severity, title, detail, evidence: String(evidence).slice(0, 300) })
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const pause = () => (delayMs > 0 ? sleep(delayMs) : Promise.resolve())
 const originHeader = "https://evil.example"
 
 async function get(url, extraHeaders = {}, maxBytes = 2_000_000, method = "GET") {
-  try {
-    stats.requests++
-    const res = await fetch(url, {
-      method,
-      redirect: "manual",
-      headers: { "user-agent": "Mozilla/5.0 (gauge-web-probe)", accept: "*/*", ...extraHeaders },
-      signal: AbortSignal.timeout(TIMEOUT),
-    })
-    const ct = res.headers.get("content-type") || ""
-    const buf = Buffer.from(await res.arrayBuffer())
-    const text = buf.subarray(0, maxBytes).toString("utf8")
-    return { status: res.status, headers: res.headers, contentType: ct, text, location: res.headers.get("location") || "" }
-  } catch (err) {
-    return { status: 0, headers: new Headers(), contentType: "", text: "", error: err.message }
+  let attempt = 0
+  while (true) {
+    try {
+      stats.requests++
+      const res = await fetch(url, {
+        method,
+        redirect: "manual",
+        headers: { "user-agent": "Mozilla/5.0 (gauge-web-probe)", accept: "*/*", ...extraHeaders },
+        signal: AbortSignal.timeout(TIMEOUT),
+      })
+      if (SLOW && (res.status === 429 || res.status === 503) && attempt < 2) {
+        attempt++
+        delayMs = Math.min(Math.max(delayMs * 2, 250), 5000)
+        await sleep(delayMs)
+        continue
+      }
+      if (SLOW && res.status >= 200 && res.status < 400) delayMs = Math.max(Math.ceil(delayMs * 0.9), Math.max(0, DELAY || 0))
+      const ct = res.headers.get("content-type") || ""
+      const buf = Buffer.from(await res.arrayBuffer())
+      const text = buf.subarray(0, maxBytes).toString("utf8")
+      return { status: res.status, headers: res.headers, contentType: ct, text, location: res.headers.get("location") || "" }
+    } catch (err) {
+      return { status: 0, headers: new Headers(), contentType: "", text: "", error: err.message }
+    }
   }
 }
 
@@ -140,12 +154,20 @@ async function main() {
     const next = new URL(root.location, finalUrl)
     if (!/^https?:$/.test(next.protocol)) break
     finalUrl = next.toString()
-    await sleep(DELAY)
+    await pause()
     root = await get(finalUrl, { origin: originHeader })
     redirects++
   }
   const SITE = new URL(finalUrl)
   if (redirects) addFinding("redirected", "info", `Redirect ${redirects} hop`, finalUrl)
+  let headerFile = ""
+  if (HEADER_OUT) {
+    const lines = [`# ${finalUrl} -> ${root.status}`]
+    for (const [k, v] of root.headers.entries()) lines.push(`${k}: ${v}`)
+    fs.mkdirSync(path.dirname(path.resolve(HEADER_OUT)), { recursive: true })
+    fs.writeFileSync(HEADER_OUT, lines.join("\n") + "\n", "utf8")
+    headerFile = path.resolve(HEADER_OUT)
+  }
   if (root.status === 0) {
     addFinding("network_error", "info", "Không kết nối được", root.error || "")
   }
@@ -215,7 +237,7 @@ async function main() {
   const sourceMaps = []
   let jsTextAll = ""
   for (const url of sameOriginScripts) {
-    await sleep(DELAY)
+    await pause()
     const r = await get(url)
     if (r.status !== 200) continue
     stats.jsFetched++
@@ -242,7 +264,7 @@ async function main() {
 
   // active mode (lab only): preflight CORS + Allow methods
   if (ACTIVE) {
-    await sleep(DELAY)
+    await pause()
     const pre = await get(
       SITE.toString(),
       {
@@ -266,7 +288,7 @@ async function main() {
 
   // 7. exposed paths
   for (const p of EXPOSED_PATHS) {
-    await sleep(DELAY)
+    await pause()
     const u = new URL(p, SITE).toString()
     const r = await get(u, {}, 200_000)
     if (p === "/.well-known/change-password" && r.status >= 200 && r.status < 400) {
@@ -307,7 +329,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, finalDelayMs: delayMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
