@@ -52,6 +52,9 @@ const server = http.createServer((req, res) => {
   if (u === "/package.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"name":"mock","dependencies":{"express":"4.18.0"}}') }
   if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nPolicy: https://example.com/policy\n") }
   if (u === "/openapi.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"openapi":"3.0.0","info":{"title":"mock"},"paths":{}}') }
+  if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
+  if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
+  if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
   if (u === "/app.js") {
     res.writeHead(200, { "content-type": "application/javascript" })
     return res.end(
@@ -85,8 +88,11 @@ const expect = [
   ["exposed_env", "high"],
   ["exposed_git", "high"],
   ["exposed_git_config", "high"],
+  ["exposed_svn", "high"],
+  ["exposed_hg", "high"],
   ["exposed_package_json", "medium"],
   ["security_txt", "info"],
+  ["change_password_endpoint", "info"],
   ["weak_xfo", "low"],
   ["weak_csp", "low"],
   ["cookie_samesite_none_insecure", "medium"],

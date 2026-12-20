@@ -183,6 +183,20 @@ const ROUTES = [
     cmd: "cloud_enum -k {company} -l s3.txt",
   },
   {
+    intent: "wordpress-scan",
+    keys: ["wpscan", "wordpress scan", "quét wordpress", "wordpress"],
+    tools: ["wpscan", "nuclei", "topscoder/nuclei-wordfence-cve"],
+    cmd: "wpscan --url https://{target} --enumerate vp,vt,u --disable-tls-checks ; nuclei -u https://{target} -t http/cves/ -severity high,critical -rate-limit 10",
+    note: "WordPress: ưu tiên nuclei-wordfence-cve lọc severity; wpscan cần --api-token để đủ CV.",
+  },
+  {
+    intent: "subdomain-takeover",
+    keys: ["subdomain takeover", "takeover", "chiếm subdomain", "dangling cname", "cname"],
+    tools: ["dnsx", "nuclei", "subjack"],
+    cmd: "dnsx -l hosts.txt -cname -resp -silent ; nuclei -l hosts.txt -t http/takeovers/ -rate-limit 10",
+    note: "So khớp CNAME chết với fingerprints takeovers của nuclei/subjack.",
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],

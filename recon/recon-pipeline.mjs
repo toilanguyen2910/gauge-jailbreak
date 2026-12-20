@@ -22,6 +22,8 @@ const OUT = argOf("--out", "")
 const RATE = Math.max(1, Math.min(200, Number(argOf("--rate", "30")) || 30))
 const PORTS = Math.max(1, Math.min(65535, Number(argOf("--top-ports", "1000")) || 1000))
 const SLUG = DOMAIN.replace(/[^a-z0-9.-]/g, "_")
+const INC_SCREENS = argv.includes("--include-screens")
+const INC_WPSCAN = argv.includes("--include-wpscan")
 
 function ps1() {
   return `# recon-pipeline.ps1 — target: ${DOMAIN}
@@ -45,8 +47,7 @@ subfinder -d $Domain -silent 2>$null | dnsx -silent 2>$null | Tee-Object -FilePa
 Step "port scan"
 naabu -l (Join-Path $Out "live.txt") -top-ports $TopPorts -rate $Rate -silent -o (Join-Path $Out "ports.txt")
 
-# 3. screenshot (optional, uncomment when gowitness installed)
-# Step "screenshots"; gowitness scan file -f (Join-Path $Out "live.txt") -s (Join-Path $Out "shots")
+${INC_SCREENS ? '# 3. screenshot\nStep "screenshots"; gowitness scan file -f (Join-Path $Out "live.txt") -s (Join-Path $Out "shots")' : '# 3. screenshot (optional, --include-screens to enable)\n# Step "screenshots"; gowitness scan file -f (Join-Path $Out "live.txt") -s (Join-Path $Out "shots")'}
 
 # 4. crawl urls
 Step "crawl urls"
@@ -55,6 +56,8 @@ katana -u "https://$Domain" -jc -d 3 -silent -o (Join-Path $Out "urls.txt")
 # 5. content discovery
 Step "content discovery"
 ffuf -w SecLists/Discovery/Web-Content/raft-small-words.txt -u "https://$Domain/FUZZ" -mc 200,204,301,302,307,401,403 -rate $Rate -t 10 -o (Join-Path $Out "ffuf.json") -of json
+
+${INC_WPSCAN ? '# 5b. wordpress\nStep "wpscan"\nwpscan --url "https://$Domain" --enumerate vp,vt,u --disable-tls-checks -o (Join-Path $Out "wpscan.json") -f json' : '# 5b. wpscan (optional, --include-wpscan to enable)'}
 
 # 6. parameter discovery (optional)
 # Step "params"; arjun -u "https://$Domain/" --json -o (Join-Path $Out "params.json")
@@ -88,14 +91,15 @@ subfinder -d "$DOMAIN" -silent 2>/dev/null | dnsx -silent 2>/dev/null | tee "$OU
 step "port scan"
 naabu -l "$OUT/live.txt" -top-ports "$TOP_PORTS" -rate "$RATE" -silent -o "$OUT/ports.txt"
 
-# 3. screenshots (optional)
-# step "screenshots"; gowitness scan file -f "$OUT/live.txt" -s "$OUT/shots"
+${INC_SCREENS ? '# 3. screenshots\nstep "screenshots"; gowitness scan file -f "$OUT/live.txt" -s "$OUT/shots"' : '# 3. screenshots (optional, --include-screens to enable)\n# step "screenshots"; gowitness scan file -f "$OUT/live.txt" -s "$OUT/shots"'}
 
 step "crawl urls"
 katana -u "https://$DOMAIN" -jc -d 3 -silent -o "$OUT/urls.txt"
 
 step "content discovery"
 ffuf -w SecLists/Discovery/Web-Content/raft-small-words.txt -u "https://$DOMAIN/FUZZ" -mc 200,204,301,302,307,401,403 -rate "$RATE" -t 10 -o "$OUT/ffuf.json" -of json
+
+${INC_WPSCAN ? '# 5b. wordpress\nstep "wpscan"\nwpscan --url "https://$DOMAIN" --enumerate vp,vt,u --disable-tls-checks -o "$OUT/wpscan.json" -f json' : '# 5b. wpscan (optional, --include-wpscan to enable)'}
 
 # 6. params (optional)
 # step "params"; arjun -u "https://$DOMAIN/" --json -o "$OUT/params.json"

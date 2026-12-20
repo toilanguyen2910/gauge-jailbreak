@@ -34,6 +34,8 @@ const cases = [
   ["poc cve", "nuclei-cve"],
   ["wordpress wordlist", "wordlist-by-tech"],
   ["wordlist theo tech", "wordlist-by-tech"],
+  ["wpscan https://shop.example.com", "wordpress-scan"],
+  ["subdomain takeover", "subdomain-takeover"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

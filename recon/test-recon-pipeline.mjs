@@ -34,6 +34,27 @@ const sh = fs.readFileSync(shOut, "utf8")
 for (const needle of ["#!/usr/bin/env bash", "set -u", "subfinder -d", "naabu", "ffuf", "nuclei", "RATE=\"${RATE:-40}\"", "shop.example.com"]) {
   assert(sh.includes(needle), "bash contains: " + needle)
 }
+// default: optional steps stay commented
+assert(!/\nStep "screenshots"; gowitness/.test(ps), "ps1 default keeps screenshots commented")
+assert(!/\nwpscan --url/.test(ps), "ps1 default keeps wpscan commented")
+assert(!/\nstep "screenshots"; gowitness/.test(sh), "bash default keeps screenshots commented")
+assert(!/\nwpscan --url/.test(sh), "bash default keeps wpscan commented")
+
+// flags --include-screens --include-wpscan enable the steps
+const psFlags = path.join(tmp, "recon-flags.ps1")
+r = spawnSync(process.execPath, [GEN, "--domain", "shop.example.com", "--format", "ps1", "--include-screens", "--include-wpscan", "--out", psFlags], { encoding: "utf8" })
+const psf = fs.readFileSync(psFlags, "utf8")
+assert(r.status === 0 && /\nStep "screenshots"; gowitness/.test(psf), "ps1 --include-screens emits active gowitness step")
+assert(/\nwpscan --url "https:\/\/\$Domain" --enumerate/.test(psf), "ps1 --include-wpscan emits active wpscan step")
+const shFlags = path.join(tmp, "recon-flags.sh")
+r = spawnSync(process.execPath, [GEN, "--domain", "shop.example.com", "--format", "bash", "--include-screens", "--include-wpscan", "--out", shFlags], { encoding: "utf8" })
+const shf = fs.readFileSync(shFlags, "utf8")
+assert(r.status === 0 && /\nstep "screenshots"; gowitness/.test(shf), "bash --include-screens emits active gowitness step")
+assert(/\nwpscan --url "https:\/\/\$DOMAIN" --enumerate/.test(shf), "bash --include-wpscan emits active wpscan step")
+// PS1 with flags still parses
+const parse2 = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${psFlags}',[ref]$t,[ref]$e)|Out-Null;Write-Output $e.Count`], { encoding: "utf8" })
+assert(parse2.status === 0 && parse2.stdout.trim() === "0", "ps1 with flags parses with 0 PowerShell errors (got " + parse2.stdout.trim() + ")")
+
 // invalid domain rejected
 r = spawnSync(process.execPath, [GEN, "--domain", "not a domain"], { encoding: "utf8" })
 assert(r.status === 1, "invalid domain rejected (exit 1)")

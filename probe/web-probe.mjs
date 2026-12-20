@@ -41,7 +41,21 @@ const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
 const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
-const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/.git/config", "/robots.txt", "/sitemap.xml", "/package.json", "/.well-known/security.txt", "/openapi.json", "/swagger.json", "/api-docs"]
+const EXPOSED_PATHS = [
+  "/.env",
+  "/.git/HEAD",
+  "/.git/config",
+  "/.svn/entries",
+  "/.hg/requires",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/package.json",
+  "/.well-known/security.txt",
+  "/.well-known/change-password",
+  "/openapi.json",
+  "/swagger.json",
+  "/api-docs",
+]
 const SECRET_PATTERNS = [
   ["aws_access_key", /AKIA[0-9A-Z]{16}/g],
   ["google_api_key", /AIza[0-9A-Za-z\-_]{35}/g],
@@ -232,6 +246,10 @@ async function main() {
     await sleep(DELAY)
     const u = new URL(p, SITE).toString()
     const r = await get(u, {}, 200_000)
+    if (p === "/.well-known/change-password" && r.status >= 200 && r.status < 400) {
+      addFinding("change_password_endpoint", "info", "Có /.well-known/change-password", `${r.status} ${r.location || u}`)
+      continue
+    }
     if (r.status !== 200 || !r.text) continue
     const low = r.text.toLowerCase()
     if (p === "/.env" && (/^[A-Z0-9_]+=.+/m.test(r.text) || /(db_|secret|api_key|password)/i.test(r.text))) {
@@ -240,6 +258,10 @@ async function main() {
       addFinding("exposed_git", "high", "Lộ .git/HEAD", u, r.text.trim().slice(0, 80))
     } else if (p === "/.git/config" && /\[core\]|\[remote\b/i.test(r.text)) {
       addFinding("exposed_git_config", "high", "Lộ .git/config", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.svn/entries" && (/^\d+\s*$/m.test(r.text) || /svn|dir\b/i.test(r.text))) {
+      addFinding("exposed_svn", "high", "Lộ .svn/entries", u, r.text.replace(/\s+/g, " ").slice(0, 100))
+    } else if (p === "/.hg/requires" && /(dotencode|fncache|store|revlog|generaldelta)/i.test(r.text)) {
+      addFinding("exposed_hg", "high", "Lộ .hg/requires (Mercurial)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/package.json" && /"dependencies"|"name"\s*:/i.test(r.text)) {
       addFinding("exposed_package_json", "medium", "Lộ package.json", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/robots.txt" && /(disallow|allow):/i.test(r.text)) {

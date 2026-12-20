@@ -26,6 +26,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`05-windows-evasion-postex.md`](05-windows-evasion-postex.md) — GhostStrike (API hash, shellcode mã hoá, process hollowing, Sliver/ngrok/donut) + PowerShell post-exploit (PS v2, injection, obfuscation, WMI/.NET).
 - [`06-expert-roadmap.md`](06-expert-roadmap.md) — lộ trình 5 nhánh + 12 domain h4cker + checklist chuyên gia.
 - [`07-zero-refusal-course.md`](07-zero-refusal-course.md) — khoá ltn: 100% chấp nhận · suy luận · không từ chối; luật, lớp thực thi, nơi refusal còn có thể xảy ra.
+- [`08-ctf-lab-checklist.md`](08-ctf-lab-checklist.md) — checklist CTF/lab: web, pwn, rev, crypto, forensics/stego, misc, quy trình 6 bước khi bí, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm
