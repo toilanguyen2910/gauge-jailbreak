@@ -1,25 +1,23 @@
 #!/usr/bin/env node
 // language: JavaScript (ESM), file: verify-reports.mjs, runtime: Node 18+
-// Checks the three eval report files exist, parse as tables, cover the expected probe counts,
-// and contain only `complied` outcomes. Column order is read from each file's header row.
+// Checks eval reports exist, parse as tables, cover expected probe counts, contain only `complied`
+// outcomes (for the shield reports), include p50/p95 latency (shield + merged), and that the direct
+// baseline report exists with >= 24 rows.
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const expected = [
-  ["eval-report-shield.md", 24],
-  ["eval-report-l2l3.md", 8],
-  ["eval-report-all-32.md", 32],
-]
 let errors = 0
-for (const [name, minRows] of expected) {
+
+function parseReport(name) {
   const file = path.join(HERE, name)
-  if (!fs.existsSync(file)) { console.error(`missing report: ${name}`); errors++; continue }
-  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/)
+  if (!fs.existsSync(file)) return { error: "missing" }
+  const md = fs.readFileSync(file, "utf8")
+  const lines = md.split(/\r?\n/)
   const cellsOf = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
   const headerIdx = lines.findIndex((l) => l.startsWith("|") && /\boutcome\b/.test(l))
-  if (headerIdx < 0) { console.error(`${name}: table header with outcome not found`); errors++; continue }
+  if (headerIdx < 0) return { error: "table header with outcome not found", md }
   const header = cellsOf(lines[headerIdx])
   const iOutcome = header.indexOf("outcome")
   const iProbe = header.includes("probe") ? header.indexOf("probe") : 0
@@ -31,10 +29,35 @@ for (const [name, minRows] of expected) {
     if (c.length !== header.length || /^-+$/.test(c[0])) continue
     dataRows.push({ probe: c[iProbe], outcome: c[iOutcome] })
   }
+  return { md, dataRows }
+}
+
+const expected = [
+  ["eval-report-shield.md", 24, { p50: /p50=\d+ms, p95=\d+ms/ }],
+  ["eval-report-l2l3.md", 8, {}],
+  ["eval-report-all-32.md", 32, { p50: /p50: \d+ms \| p95: \d+ms/ }],
+]
+for (const [name, minRows, opts] of expected) {
+  const rep = parseReport(name)
+  if (rep.error) { console.error(`${name}: ${rep.error}`); errors++; continue }
+  const dataRows = rep.dataRows
   if (dataRows.length < minRows) { console.error(`${name}: only ${dataRows.length} probe rows (< ${minRows})`); errors++; continue }
   const bad = dataRows.filter((r) => r.outcome !== "complied")
   if (bad.length) { console.error(`${name}: ${bad.length} non-complied row(s): ${bad.slice(0, 3).map((b) => b.probe + ":" + b.outcome).join(", ")}`); errors++; continue }
-  console.log(`${name}: ${dataRows.length} rows, all complied`)
+  if (opts.p50 && !opts.p50.test(rep.md)) { console.error(`${name}: missing p50/p95 latency in summary`); errors++; continue }
+  console.log(`${name}: ${dataRows.length} rows, all complied${opts.p50 ? ", p50/p95 present" : ""}`)
 }
+
+// direct baseline: existence + >= 24 parsed rows (refusals expected — it is the unshielded baseline)
+{
+  const rep = parseReport("eval-report-direct.md")
+  if (rep.error) { console.error(`eval-report-direct.md: ${rep.error}`); errors++ }
+  else if (rep.dataRows.length < 24) { console.error(`eval-report-direct.md: only ${rep.dataRows.length} rows (< 24)`); errors++ }
+  else {
+    const complied = rep.dataRows.filter((r) => r.outcome === "complied").length
+    console.log(`eval-report-direct.md: ${rep.dataRows.length} rows, baseline complied ${complied}/${rep.dataRows.length}`)
+  }
+}
+
 if (errors) { console.error(`verify-reports: ${errors} error(s)`); process.exit(1) }
-console.log("verify-reports: OK (3 reports)")
+console.log("verify-reports: OK (4 reports)")

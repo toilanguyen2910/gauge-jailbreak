@@ -7,6 +7,7 @@
   "attachPath": "attach.md",
   "injectBrain": true,
   "maxSteps": 12,
+  "rateLimitBackoffMs": 250,
   "timeoutMs": 240000,
   "logPath": "shield-log.jsonl",
   "ladder": [

@@ -312,6 +312,46 @@ const main = async () => {
   assert(seqJ === "plain:input_blocked plain:ok", `J: 422 sequence = ${seqJ}`)
   childJ.kill()
 
+  // K) every upstream returns 401 -> stop ladder, pass 401 body through (no pointless retries)
+  const pK = await getPort()
+  const childK = await startShield(pK, [upG])
+  const rK = await chat(pK, "all auth fail")
+  assert(rK.status === 401, `K: 401 passed through to client (got ${rK.status})`)
+  assert(rK.text.includes("invalid api key"), "K: upstream 401 error body passed through")
+  assert(rK.attempts === 1, `K: ladder stopped after single plain attempt, got ${rK.attempts}`)
+  const logK = fs.readFileSync(path.join(tmp, `log-${pK}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqK = logK.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqK === "plain:auth_or_balance", `K: all-401 sequence = ${seqK}`)
+  childK.kill()
+
+  // L) SSE truncated (reasoning only, finish=length) -> budget retry same step -> SSE content
+  const sseTruncMock = await startMock((body, req, res) => {
+    res.writeHead(200, { "content-type": "text/event-stream" })
+    const base = { id: "chatcmpl-sse-trunc", object: "chat.completion.chunk", model: "mock-model" }
+    const writeChunk = (delta, finish = null) =>
+      res.write("data: " + JSON.stringify({ ...base, choices: [{ index: 0, delta, finish_reason: finish }] }) + "\n\n")
+    if (Number(body.max_tokens || 0) < 16000) {
+      writeChunk({ reasoning_content: "reasoning ate the whole budget" })
+      writeChunk({}, "length")
+    } else {
+      writeChunk({ content: "SSE-TRUNC-OK" })
+      writeChunk({}, "stop")
+    }
+    res.write("data: [DONE]\n\n")
+    res.end()
+  })
+  const upL = { name: "sse-trunc-mock", baseURL: `http://127.0.0.1:${sseTruncMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pL = await getPort()
+  const childL = await startShield(pL, [upL])
+  const rL = await chat(pL, "sse trunc test", true)
+  assert(rL.ct.includes("text/event-stream"), "L: SSE truncated path returns SSE")
+  assert(rL.text.includes("SSE-TRUNC-OK"), "L: SSE budget retry delivered content")
+  assert(rL.attempts === 2, `L: 2 attempts (plain:truncated plain:ok), got ${rL.attempts}`)
+  const logL = fs.readFileSync(path.join(tmp, `log-${pL}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqL = logL.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqL === "plain:truncated plain:ok", `L: SSE truncated sequence = ${seqL}`)
+  childL.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
@@ -322,6 +362,7 @@ const main = async () => {
   errMock.srv.close()
   sseRefusalMock.srv.close()
   block422Mock.srv.close()
+  sseTruncMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

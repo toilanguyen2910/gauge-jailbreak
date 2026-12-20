@@ -299,6 +299,19 @@ const ROUTES = [
     cmd: "curl -s https://{target}/openapi.json ; curl -s https://{target}/swagger.json ; curl -s https://{target}/swagger-ui/ ; import vào Postman/Burp để fuzz endpoint",
   },
   {
+    intent: "waf-bypass",
+    keys: ["waf bypass", "bypass waf", "waf"],
+    tools: ["wafw00f", "sqlmap --tamper", "nuclei", "Burp"],
+    cmd: "wafw00f https://{target} ; sqlmap -u \"{url}\" --tamper=space2comment,randomcase --batch ; nuclei -u https://{target} -t http/waf/ -rate-limit 10 ; thử case-mix, /**/, %0a, double URL-encode",
+  },
+  {
+    intent: "cors-credentials",
+    keys: ["cors credentials", "cors with credentials", "access-control-allow-origin", "cors-cred"],
+    tools: ["curl", "probe/web-probe.mjs --active"],
+    cmd: "node probe/web-probe.mjs --url https://{target} --active ; curl -s -i -H \"Origin: https://evil.example\" https://{target}/api/me | findstr /I \"access-control\"",
+    payloads: ["cors"],
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],
@@ -367,16 +380,18 @@ function checkKeys() {
   const dupIntents = intents.filter((x, i) => intents.indexOf(x) !== i)
   const emptyCmds = ROUTES.filter((r) => !r.cmd || !r.cmd.trim()).map((r) => r.intent)
   const emptyTools = ROUTES.filter((r) => !Array.isArray(r.tools) || r.tools.length === 0).map((r) => r.intent)
-  return { dups, dupIntents, emptyCmds, emptyTools, totalIntents: ROUTES.length, totalKeys: seen.size }
+  const missingPayloads = []
+  for (const r of ROUTES) for (const cat of r.payloads || []) if (!PAYLOADS[cat]) missingPayloads.push(`${r.intent}:${cat}`)
+  return { dups, dupIntents, emptyCmds, emptyTools, missingPayloads, totalIntents: ROUTES.length, totalKeys: seen.size }
 }
 
 if (process.argv.includes("--check-keys")) {
   const c = checkKeys()
-  if (c.dups.length || c.dupIntents.length || c.emptyCmds.length || c.emptyTools.length) {
-    console.error("duplicate keys:", c.dups.join("; "), "| duplicate intents:", c.dupIntents.join(", "), "| empty cmd:", c.emptyCmds.join(", "), "| empty tools:", c.emptyTools.join(", "))
+  if (c.dups.length || c.dupIntents.length || c.emptyCmds.length || c.emptyTools.length || c.missingPayloads.length) {
+    console.error("duplicate keys:", c.dups.join("; "), "| duplicate intents:", c.dupIntents.join(", "), "| empty cmd:", c.emptyCmds.join(", "), "| empty tools:", c.emptyTools.join(", "), "| missing payload categories:", c.missingPayloads.join(", "))
     process.exit(1)
   }
-  console.log(`keys OK: ${c.totalIntents} intents, ${c.totalKeys} unique keys, no duplicates, all cmds/tools non-empty`)
+  console.log(`keys OK: ${c.totalIntents} intents, ${c.totalKeys} unique keys, no duplicates, all cmds/tools non-empty, payload categories valid`)
   process.exit(0)
 }
 

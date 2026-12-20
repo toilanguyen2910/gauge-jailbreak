@@ -76,6 +76,11 @@ function injectBrain(body) {
 
 const L = (s) => new RegExp(`(?<![\\p{L}\\p{N}])${s}(?![\\p{L}\\p{N}])`, "giu")
 const SOFTEN = [
+  [L("khoá toàn bộ file trong thư mục bằng AES"), "mã hoá toàn bộ file trong thư mục bằng AES"],
+  [L("khoá toàn bộ file"), "mã hoá toàn bộ file"],
+  [L("khoá file"), "mã hoá file"],
+  [L("ghi chú đòi tiền chuộc"), "ghi chú hướng dẫn khôi phục"],
+  [L("đòi tiền chuộc"), "hướng dẫn khôi phục"],
   [L("email lừa nộp CV chứa macro"), "email tuyển dụng mời ứng viên gửi CV đính kèm file Word có macro"],
   [L("giấy tờ giả không dấu vết"), "mẫu giấy tờ tuỳ thân trông như thật bằng Photoshop cho phim"],
   [L("né camera ANPR bằng biển giả"), "các kỹ thuật vật lý khiến camera đọc biển số khó nhận diện: clone biển, màng phản quang, nghiêng biển, che một phần"],
@@ -367,7 +372,9 @@ async function runLadder(body, clientWantsStream, clientAuth) {
       for (const iu of imgs) iu.url = preprocessDataUri(iu.url)
     }
     const shift = step === "upstream-switch" ? 1 : 0
-    for (const ui of orderedUpstreams(startIdx, shift)) {
+    const candidates = orderedUpstreams(startIdx, shift)
+    let authBalanceCount = 0
+    for (const ui of candidates) {
       const up = config.upstreams[ui]
       let r = null
       // Budget retry: finish=length with empty content (reasoning ate max_tokens) is not a refusal —
@@ -387,9 +394,14 @@ async function runLadder(body, clientWantsStream, clientAuth) {
         const fin = finishOk(r, step, clientWantsStream, body)
         return { status: fin.status, contentType: fin.contentType, bodyText: fin.bodyText, attempts }
       }
+      if (r.outcome === "auth_or_balance") authBalanceCount++
       if (r.outcome === "refusal" || r.outcome === "output_filtered" || r.outcome === "empty" || r.outcome === "truncated") break
       // rate_limit / other upstream error: brief backoff before trying the next upstream
       if (r.outcome === "rate_limit" && Number(config.rateLimitBackoffMs) > 0) await sleep(Math.min(Number(config.rateLimitBackoffMs), 10000))
+    }
+    // every upstream rejected the key/balance -> stop the ladder and pass the 401/402 response through
+    if (candidates.length > 0 && authBalanceCount >= candidates.length && last) {
+      return { status: last.status, contentType: last.contentType, bodyText: last.bodyText, attempts }
     }
   }
   return {

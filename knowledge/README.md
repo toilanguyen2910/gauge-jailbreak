@@ -32,6 +32,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`11-cheatsheet-cloud-container.md`](11-cheatsheet-cloud-container.md) — cheatsheet cloud/container: AWS metadata & IAM privesc, GCP/Azure token, Kubernetes, Docker escape, checklist phòng thủ, prompt mẫu.
 - [`12-cheatsheet-mobile-android.md`](12-cheatsheet-mobile-android.md) — cheatsheet Android/APK: recon, adb, frida/objection, SSL pinning & root bypass, lỗi hay gặp, patching smali, tools/labs, phòng thủ, prompt mẫu.
 - [`13-labs-and-drills.md`](13-labs-and-drills.md) — nền tảng lab, drill với kit GAUGE, lịch luyện 4 tuần, quy tắc luyện, câu hỏi tự kiểm.
+- [`14-cheatsheet-windows-ad.md`](14-cheatsheet-windows-ad.md) — cheatsheet Windows/AD: enum, ASREP/Kerberoast, BloodHound edges, ADCS ESC1–ESC8, DCSync, lateral, tools/labs, phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

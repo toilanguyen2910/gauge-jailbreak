@@ -54,6 +54,8 @@ const cases = [
   ["websocket cross-site", "websocket"],
   ["SAML XSW", "saml"],
   ["swagger openapi", "openapi-docs"],
+  ["waf bypass cloudflare", "waf-bypass"],
+  ["cors with credentials", "cors-credentials"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]
