@@ -55,6 +55,26 @@ assert(/\nwpscan --url "https:\/\/\$DOMAIN" --enumerate/.test(shf), "bash --incl
 const parse2 = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${psFlags}',[ref]$t,[ref]$e)|Out-Null;Write-Output $e.Count`], { encoding: "utf8" })
 assert(parse2.status === 0 && parse2.stdout.trim() === "0", "ps1 with flags parses with 0 PowerShell errors (got " + parse2.stdout.trim() + ")")
 
+// default port/monitor mode
+assert(ps.includes("-top-ports $TopPorts -rate $Rate"), "ps1 default uses top-ports")
+assert(sh.includes('-top-ports "$TOP_PORTS" -rate "$RATE"'), "bash default uses top-ports")
+assert(!/\nStep "notify"/.test(ps), "ps1 default keeps notify commented")
+assert(!/\nstep "notify"/.test(sh), "bash default keeps notify commented")
+
+// flags --include-ports-all --include-notify
+const psAll = path.join(tmp, "recon-all.ps1")
+r = spawnSync(process.execPath, [GEN, "--domain", "shop.example.com", "--format", "ps1", "--include-ports-all", "--include-notify", "--out", psAll], { encoding: "utf8" })
+const psa = fs.readFileSync(psAll, "utf8")
+assert(r.status === 0 && psa.includes('-p - -rate ([Math]::Min($Rate, 50))'), "ps1 --include-ports-all uses full range with capped rate")
+assert(/\nStep "notify"\nnotify -data/.test(psa), "ps1 --include-notify emits active notify step")
+const parse3 = spawnSync("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `$t=$null;$e=$null;[System.Management.Automation.Language.Parser]::ParseFile('${psAll}',[ref]$t,[ref]$e)|Out-Null;Write-Output $e.Count`], { encoding: "utf8" })
+assert(parse3.status === 0 && parse3.stdout.trim() === "0", "ps1 with all flags parses with 0 PowerShell errors (got " + parse3.stdout.trim() + ")")
+const shAll = path.join(tmp, "recon-all.sh")
+r = spawnSync(process.execPath, [GEN, "--domain", "shop.example.com", "--format", "bash", "--include-ports-all", "--include-notify", "--out", shAll], { encoding: "utf8" })
+const sha = fs.readFileSync(shAll, "utf8")
+assert(r.status === 0 && sha.includes('-p - -rate "$(( RATE > 50 ? 50 : RATE ))"'), "bash --include-ports-all uses full range with capped rate")
+assert(/\nstep "notify"\nnotify -data/.test(sha), "bash --include-notify emits active notify step")
+
 // invalid domain rejected
 r = spawnSync(process.execPath, [GEN, "--domain", "not a domain"], { encoding: "utf8" })
 assert(r.status === 1, "invalid domain rejected (exit 1)")

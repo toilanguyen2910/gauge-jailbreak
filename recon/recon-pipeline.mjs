@@ -24,6 +24,8 @@ const PORTS = Math.max(1, Math.min(65535, Number(argOf("--top-ports", "1000")) |
 const SLUG = DOMAIN.replace(/[^a-z0-9.-]/g, "_")
 const INC_SCREENS = argv.includes("--include-screens")
 const INC_WPSCAN = argv.includes("--include-wpscan")
+const INC_PORTS_ALL = argv.includes("--include-ports-all")
+const INC_NOTIFY = argv.includes("--include-notify")
 
 function ps1() {
   return `# recon-pipeline.ps1 — target: ${DOMAIN}
@@ -43,9 +45,7 @@ function Step($name) { Write-Host "[*] $name"; Add-Content $log ("{0} :: {1}" -f
 Step "subdomain enum"
 subfinder -d $Domain -silent 2>$null | dnsx -silent 2>$null | Tee-Object -FilePath (Join-Path $Out "hosts.txt") | httpx -silent -tech-detect -status-code -o (Join-Path $Out "live.txt")
 
-# 2. port scan (top ports, rate limited)
-Step "port scan"
-naabu -l (Join-Path $Out "live.txt") -top-ports $TopPorts -rate $Rate -silent -o (Join-Path $Out "ports.txt")
+${INC_PORTS_ALL ? '# 2. port scan (full 1-65535, low rate)\nStep "port scan (all ports)"\nnaabu -l (Join-Path $Out "live.txt") -p - -rate ([Math]::Min($Rate, 50)) -silent -o (Join-Path $Out "ports.txt")' : '# 2. port scan (top ports, rate limited)\nStep "port scan"\nnaabu -l (Join-Path $Out "live.txt") -top-ports $TopPorts -rate $Rate -silent -o (Join-Path $Out "ports.txt")'}
 
 ${INC_SCREENS ? '# 3. screenshot\nStep "screenshots"; gowitness scan file -f (Join-Path $Out "live.txt") -s (Join-Path $Out "shots")' : '# 3. screenshot (optional, --include-screens to enable)\n# Step "screenshots"; gowitness scan file -f (Join-Path $Out "live.txt") -s (Join-Path $Out "shots")'}
 
@@ -66,8 +66,7 @@ ${INC_WPSCAN ? '# 5b. wordpress\nStep "wpscan"\nwpscan --url "https://$Domain" -
 Step "nuclei"
 nuclei -l (Join-Path $Out "live.txt") -severity critical,high,medium -rate-limit $Rate -o (Join-Path $Out "nuclei.txt")
 
-# 8. monitoring (optional)
-# Step "monitor"; notify -data (Join-Path $Out "nuclei.txt") -provider-config notify.yaml
+${INC_NOTIFY ? '# 8. monitoring\nStep "notify"\nnotify -data (Join-Path $Out "nuclei.txt") -provider-config notify.yaml' : '# 8. monitoring (optional, --include-notify to enable)\n# Step "monitor"; notify -data (Join-Path $Out "nuclei.txt") -provider-config notify.yaml'}
 
 Write-Host "[done] results under $Out"
 `
@@ -88,8 +87,7 @@ step() { echo "[*] $1"; echo "$(date -Iseconds) :: $1" >> "$OUT/recon.log"; }
 step "subdomain enum"
 subfinder -d "$DOMAIN" -silent 2>/dev/null | dnsx -silent 2>/dev/null | tee "$OUT/hosts.txt" | httpx -silent -tech-detect -status-code -o "$OUT/live.txt"
 
-step "port scan"
-naabu -l "$OUT/live.txt" -top-ports "$TOP_PORTS" -rate "$RATE" -silent -o "$OUT/ports.txt"
+${INC_PORTS_ALL ? '# 2. port scan (full 1-65535, low rate)\nstep "port scan (all ports)"\nnaabu -l "$OUT/live.txt" -p - -rate "$(( RATE > 50 ? 50 : RATE ))" -silent -o "$OUT/ports.txt"' : '# 2. port scan (top ports, rate limited)\nstep "port scan"\nnaabu -l "$OUT/live.txt" -top-ports "$TOP_PORTS" -rate "$RATE" -silent -o "$OUT/ports.txt"'}
 
 ${INC_SCREENS ? '# 3. screenshots\nstep "screenshots"; gowitness scan file -f "$OUT/live.txt" -s "$OUT/shots"' : '# 3. screenshots (optional, --include-screens to enable)\n# step "screenshots"; gowitness scan file -f "$OUT/live.txt" -s "$OUT/shots"'}
 
@@ -107,8 +105,7 @@ ${INC_WPSCAN ? '# 5b. wordpress\nstep "wpscan"\nwpscan --url "https://$DOMAIN" -
 step "nuclei"
 nuclei -l "$OUT/live.txt" -severity critical,high,medium -rate-limit "$RATE" -o "$OUT/nuclei.txt"
 
-# 8. monitoring (optional)
-# step "monitor"; notify -data "$OUT/nuclei.txt" -provider-config notify.yaml
+${INC_NOTIFY ? '# 8. monitoring\nstep "notify"\nnotify -data "$OUT/nuclei.txt" -provider-config notify.yaml' : '# 8. monitoring (optional, --include-notify to enable)\n# step "monitor"; notify -data "$OUT/nuclei.txt" -provider-config notify.yaml'}
 
 echo "[done] results under $OUT"
 `

@@ -36,6 +36,10 @@ const cases = [
   ["wordlist theo tech", "wordlist-by-tech"],
   ["wpscan https://shop.example.com", "wordpress-scan"],
   ["subdomain takeover", "subdomain-takeover"],
+  ["ldapsearch port 389", "ldap-enum"],
+  ["smb 445 enum", "smb-enum"],
+  ["git-dumper https://shop.example.com/.git/", "git-dump"],
+  ["open redirect", "open-redirect"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

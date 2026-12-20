@@ -197,6 +197,31 @@ const ROUTES = [
     note: "So khớp CNAME chết với fingerprints takeovers của nuclei/subjack.",
   },
   {
+    intent: "ldap-enum",
+    keys: ["ldapsearch", "ldap", "port 389", "389"],
+    tools: ["ldapsearch", "nmap ldap-search", "bloodhound"],
+    cmd: "ldapsearch -x -H ldap://{target} -s base namingcontexts ; nmap -Pn -p 389 --script ldap-search {target}",
+  },
+  {
+    intent: "smb-enum",
+    keys: ["smb", "cifs", "port 445", "445", "netexec", "crackmapexec", "smbclient"],
+    tools: ["netexec", "smbclient", "enum4linux-ng"],
+    cmd: "netexec smb {target} -u '' -p '' --shares --users ; enum4linux-ng -A {target}",
+  },
+  {
+    intent: "git-dump",
+    keys: ["git-dumper", "git dump", "git leak", "lộ git", ".git"],
+    tools: ["git-dumper", "trufflehog"],
+    cmd: "git-dumper https://{target}/.git/ ./git-dump-{target} ; trufflehog filesystem ./git-dump-{target} --only-verified",
+  },
+  {
+    intent: "open-redirect",
+    keys: ["open redirect", "open-redirect", "redirect", "chuyển hướng"],
+    tools: ["curl", "ffuf"],
+    cmd: "curl -s -o NUL -w \"%{http_code} %{redirect_url}\" \"https://{target}/?next=https://evil.example\" ; thử thêm //evil.example, /%2f%2fevil.example, /\\\\evil.example",
+    payloads: ["open-redirect"],
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],

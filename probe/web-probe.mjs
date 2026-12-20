@@ -146,6 +146,10 @@ async function main() {
   if (csp && (csp.includes("'unsafe-inline'") || /(?:^|[\s;])\*(?:[\s;]|$)/.test(csp) || csp.includes("unsafe-eval"))) {
     addFinding("weak_csp", "low", "CSP chứa unsafe-inline/unsafe-eval/wildcard", csp.slice(0, 140))
   }
+  const serverAll = `${h.get("server") || ""} ${h.get("x-powered-by") || ""}`
+  if (/\b(?:Apache\/(?:1\.|2\.[0-3])|nginx\/(?:0\.|1\.(?:[0-9]\.|1[0-9]|2[0-2]))|PHP\/[5-7]\.[0-4]|PHP\/7\.[0-3]\b|IIS\/[6-7]|OpenSSL\/1\.0|lighttpd\/1\.4)/i.test(serverAll)) {
+    addFinding("old_server_version", "low", "Server/X-Powered-By phiên bản cũ", serverAll.trim().slice(0, 100))
+  }
 
   // 3. CORS
   const acao = h.get("access-control-allow-origin")
@@ -270,6 +274,11 @@ async function main() {
       addFinding("sitemap", "info", "sitemap.xml có", u)
     } else if (p === "/.well-known/security.txt" && /contact\s*:/i.test(r.text)) {
       addFinding("security_txt", "info", "security.txt có", r.text.replace(/\s+/g, " ").slice(0, 140))
+      const exp = (r.text.match(/^\s*Expires\s*:\s*(\S+)/im) || [])[1]
+      if (exp) {
+        const t = Date.parse(exp)
+        if (!Number.isNaN(t) && t < Date.now()) addFinding("security_txt_expired", "low", "security.txt hết hạn (Expires quá khứ)", exp)
+      }
     } else if ((p === "/openapi.json" || p === "/swagger.json") && /"(openapi|swagger)"\s*:\s*"\d/i.test(r.text)) {
       addFinding("api_docs_exposed", "medium", `API docs lộ (${p})`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/api-docs" && /swagger-ui|redoc|"openapi"\s*:/i.test(r.text)) {

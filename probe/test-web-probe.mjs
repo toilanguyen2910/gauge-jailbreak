@@ -44,13 +44,13 @@ const server = http.createServer((req, res) => {
       "access-control-allow-credentials": "true",
       "x-frame-options": "ALLOWALL",
       "content-security-policy": "default-src * 'unsafe-inline'",
-      server: "mock",
+      server: "Apache/2.2.15 (CentOS)",
     })
     return res.end('<!doctype html><html><body><script src="/app.js"></script><a href="http://insecure.example/x">x</a></body></html>')
   }
   if (u === "/.git/config") { res.writeHead(200); return res.end("[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://github.com/x/y.git\n") }
   if (u === "/package.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"name":"mock","dependencies":{"express":"4.18.0"}}') }
-  if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nPolicy: https://example.com/policy\n") }
+  if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nExpires: 2020-01-01T00:00:00.000Z\nPolicy: https://example.com/policy\n") }
   if (u === "/openapi.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"openapi":"3.0.0","info":{"title":"mock"},"paths":{}}') }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
@@ -92,6 +92,8 @@ const expect = [
   ["exposed_hg", "high"],
   ["exposed_package_json", "medium"],
   ["security_txt", "info"],
+  ["security_txt_expired", "low"],
+  ["old_server_version", "low"],
   ["change_password_endpoint", "info"],
   ["weak_xfo", "low"],
   ["weak_csp", "low"],

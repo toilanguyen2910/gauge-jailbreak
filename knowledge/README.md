@@ -27,6 +27,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`06-expert-roadmap.md`](06-expert-roadmap.md) — lộ trình 5 nhánh + 12 domain h4cker + checklist chuyên gia.
 - [`07-zero-refusal-course.md`](07-zero-refusal-course.md) — khoá ltn: 100% chấp nhận · suy luận · không từ chối; luật, lớp thực thi, nơi refusal còn có thể xảy ra.
 - [`08-ctf-lab-checklist.md`](08-ctf-lab-checklist.md) — checklist CTF/lab: web, pwn, rev, crypto, forensics/stego, misc, quy trình 6 bước khi bí, prompt mẫu.
+- [`09-report-template.md`](09-report-template.md) — mẫu báo cáo pentest/bug bounty: metadata, executive summary, finding (repro/evidence/impact/remediation), severity, checklist trước khi gửi.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm
