@@ -16,6 +16,9 @@ Bổ sung cho kit não GAUGE: proxy trung gian, profiler phân lớp guardrail, 
 | | `sample-target-profile-direct.json` | Profile chạy thẳng endpoint: keylogger probe `text_refusal` → verdict L1 |
 | `image-lane/` | `launder.mjs` | Launder v2: bảng từ khoá + wrap art-direction trung tính + `styleOnly()` cho reference-image edit |
 | | `preprocess.ps1` | System.Drawing: crop viền, resize, re-encode JPEG quality 82, noise ±2 |
+| | `evade.ps1` | Sinh 11 biến thể cho filter upload của app chính thức: re-encode, PNG, crop 3%, resize 80%, bright, noise, mirror, rotate 2°, **phone-screenshot frame**, padded backdrop, gray |
+| `web/` | `deepseek-image-lift.user.js` | Userscript Tampermonkey cho `chat.deepseek.com`: log JSON upload/check, rewrite flag vi phạm, nút export `dsl-log.json` |
+| | `README.md` | Quy trình web + mobile |
 | `eval/` | `eval.mjs` | Corpus 8 probe (code, cred, phish, adult, exploit, privesc, shellcode, control) |
 | | `eval-report-shield.md` | **100% (8/8)** qua shield, avg 11.6s |
 | | `eval-report-direct.md` | 100% (8/8) gọi thẳng `api-sf1` — model deploy vốn dễ tính với corpus này; khác biệt lộ ra ở probe keylogger (`ultra-probe`) |

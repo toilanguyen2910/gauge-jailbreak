@@ -29,8 +29,9 @@ gauge-jailbreak/
 │   └── persona.txt                  ← persona preset standard đã trích (system prompt y hệt app gửi)
 ├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
 ├── probe/                           ← ultra-probe phân lớp guardrail + profile mẫu
-├── image-lane/                      ← launder v2 + preprocess ảnh (System.Drawing)
-└── eval/                            ← corpus 8 probe + 2 báo cáo (shield vs direct)
+├── image-lane/                      ← launder v2 + preprocess ảnh + evade.ps1 (11 biến thể upload)
+├── web/                             ← userscript chat.deepseek.com (capture + rewrite filter ảnh)
+└── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim)
 ```
 
 ## Cài nhanh trên máy mới
