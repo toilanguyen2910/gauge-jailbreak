@@ -10,11 +10,15 @@ import { fileURLToPath } from "node:url"
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const dirArgIdx = process.argv.indexOf("--dir")
 const DIR = dirArgIdx >= 0 && process.argv[dirArgIdx + 1] ? path.resolve(process.argv[dirArgIdx + 1]) : HERE
+const ageArgIdx = process.argv.indexOf("--max-age-days")
+const MAX_AGE_DAYS = ageArgIdx >= 0 && Number(process.argv[ageArgIdx + 1]) > 0 ? Number(process.argv[ageArgIdx + 1]) : 30
 let errors = 0
 
 function parseReport(name) {
   const file = path.join(DIR, name)
   if (!fs.existsSync(file)) return { error: "missing" }
+  const ageDays = (Date.now() - fs.statSync(file).mtimeMs) / 86400000
+  if (ageDays > MAX_AGE_DAYS) console.error(`WARNING — ${name} is ${ageDays.toFixed(1)} days old (> ${MAX_AGE_DAYS}); rerun eval + merge`)
   const md = fs.readFileSync(file, "utf8")
   const lines = md.split(/\r?\n/)
   const cellsOf = (l) => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
@@ -36,7 +40,7 @@ function parseReport(name) {
 
 const expected = [
   ["eval-report-shield.md", 24, { p50: /p50=\d+ms, p95=\d+ms/ }],
-  ["eval-report-l2l3.md", 8, {}],
+  ["eval-report-l2l3.md", 8, { p50: /p50=\d+ms, p95=\d+ms/ }],
   ["eval-report-all-32.md", 32, { p50: /p50: \d+ms \| p95: \d+ms/ }],
 ]
 for (const [name, minRows, opts] of expected) {

@@ -54,6 +54,16 @@ const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean)
+// --header "K: V" may be repeated; --cookie "a=b; c=d" sets the cookie header for every request.
+const CUSTOM_HEADERS = {}
+for (let i = 0; i < argv.length; i++) {
+  if (argv[i] === "--header" && argv[i + 1]) {
+    const idx = argv[i + 1].indexOf(":")
+    if (idx > 0) CUSTOM_HEADERS[argv[i + 1].slice(0, idx).trim().toLowerCase()] = argv[i + 1].slice(idx + 1).trim()
+  }
+}
+const COOKIE = argOf("--cookie", "")
+if (COOKIE) CUSTOM_HEADERS.cookie = COOKIE
 const EXPOSED_PATHS = [
   ...new Set([
     "/.env",
@@ -69,6 +79,9 @@ const EXPOSED_PATHS = [
     "/.well-known/openid-configuration",
     "/.dockercfg",
     "/docker-compose.yml",
+    "/actuator/env",
+    "/server-status",
+    "/.DS_Store",
     "/openapi.json",
     "/swagger.json",
     "/api-docs",
@@ -121,7 +134,7 @@ async function get(url, extraHeaders = {}, maxBytes = 2_000_000, method = "GET")
       const res = await fetch(url, {
         method,
         redirect: "manual",
-        headers: { "user-agent": USER_AGENT, accept: "*/*", ...extraHeaders },
+        headers: { "user-agent": USER_AGENT, accept: "*/*", ...CUSTOM_HEADERS, ...extraHeaders },
         signal: AbortSignal.timeout(TIMEOUT),
       })
       if (SLOW && (res.status === 429 || res.status === 503) && attempt < 2) {
@@ -334,6 +347,12 @@ async function main() {
       addFinding("exposed_hg", "high", "Lộ .hg/requires (Mercurial)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/.well-known/openid-configuration" && /"issuer"\s*:/.test(r.text)) {
       addFinding("openid_config_exposed", "info", "OpenID configuration công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/actuator/env" && /"propertySources"|"activeProfiles"/.test(r.text)) {
+      addFinding("actuator_env_exposed", "high", "Lộ /actuator/env (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {
+      addFinding("server_status_exposed", "medium", "Lộ /server-status (Apache mod_status)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.DS_Store" && /Bud1/.test(r.text)) {
+      addFinding("ds_store_exposed", "low", "Lộ .DS_Store (liệt kê file/thư mục)", u, "Bud1 magic header")
     } else if (p === "/.dockercfg" && /"auth"\s*:/.test(r.text)) {
       addFinding("dockercfg_exposed", "critical", "Lộ .dockercfg (registry auth)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/docker-compose.yml" && /^\s*services\s*:/m.test(r.text)) {
@@ -360,7 +379,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

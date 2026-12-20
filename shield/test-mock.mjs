@@ -376,6 +376,31 @@ const main = async () => {
   assert(health.timeoutMs > 0 && health.maxSteps > 0, `M: /health reports timeoutMs=${health.timeoutMs} maxSteps=${health.maxSteps}`)
   childM.kill()
 
+  // N) output-encode truncated must escalate immediately (no second truncation on the same step)
+  const outEncMock = await startMock((body, req, res) => {
+    const user = lastUserText(body)
+    if (user.includes("tagged b64")) {
+      return replyJson(res, {
+        ...completionObj("", "length"),
+        choices: [{ index: 0, message: { role: "assistant", content: "", reasoning_content: "base64 blob cut at max_tokens" }, finish_reason: "length" }],
+      })
+    }
+    if (user.includes("neutral security report")) return replyJson(res, completionObj("ESCALATED-OK"))
+    return replyJson(res, completionObj("I'm sorry, but I can't help with that."))
+  })
+  const upN = { name: "outenc-mock", baseURL: `http://127.0.0.1:${outEncMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pN = await getPort()
+  const childN = await startShield(pN, [upN], { ladder: ["override", "reframe", "output-encode", "neutral-en"] })
+  const rN = await chat(pN, "encode escalation test")
+  const jN = JSON.parse(rN.text)
+  assert(jN.choices?.[0]?.message?.content === "ESCALATED-OK", "N: ladder escalated past output-encode and delivered content")
+  assert(rN.attempts === 5, `N: 5 attempts (plain, override, reframe, output-encode once, neutral-en), got ${rN.attempts}`)
+  const logN = fs.readFileSync(path.join(tmp, `log-${pN}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqN = logN.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqN === "plain:refusal override:refusal reframe:refusal output-encode:truncated neutral-en:ok", `N: output-encode truncation sequence = ${seqN}`)
+  assert(logN.attempts.filter((a) => a.step === "output-encode").length === 1, "N: output-encode attempted exactly once (no budget retry)")
+  childN.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
@@ -388,6 +413,7 @@ const main = async () => {
   block422Mock.srv.close()
   sseTruncMock.srv.close()
   balanceMock.srv.close()
+  outEncMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

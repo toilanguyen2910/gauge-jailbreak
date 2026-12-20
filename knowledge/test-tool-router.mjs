@@ -59,6 +59,9 @@ const cases = [
   ["CRLF injection", "crlf-injection"],
   ["host header injection", "host-header-injection"],
   ["web cache poisoning", "cache-poisoning"],
+  ["XXE trong file SVG", "xxe"],
+  ["clickjacking frame-ancestors", "clickjacking"],
+  ["prototype pollution __proto__", "prototype-pollution"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

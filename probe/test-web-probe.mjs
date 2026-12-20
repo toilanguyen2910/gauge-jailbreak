@@ -24,9 +24,11 @@ const jwtNone = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImF
 let rateLimitOnce = false
 let rateLimited = 0
 let seenUA = ""
+let seenHeaders = {}
 
 const server = http.createServer((req, res) => {
   seenUA = req.headers["user-agent"] || ""
+  seenHeaders = req.headers
   const u = req.url.split("?")[0]
   if (u === "/redirect") { res.writeHead(302, { location: "/" }); return res.end() }
   if (u === "/r1") { res.writeHead(302, { location: "/r2" }); return res.end() }
@@ -61,6 +63,9 @@ const server = http.createServer((req, res) => {
   if (u === "/.well-known/openid-configuration") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"issuer":"https://mock.example","authorization_endpoint":"https://mock.example/auth"}') }
   if (u === "/.dockercfg") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"registry.example":{"auth":"dXNlcjpwYXNz"}}') }
   if (u === "/docker-compose.yml") { res.writeHead(200, { "content-type": "text/yaml" }); return res.end("services:\n  web:\n    image: nginx\n") }
+  if (u === "/actuator/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"x"}}}]}') }
+  if (u === "/server-status") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for localhost</h1>Server Version: Apache/2.4.49</body></html>") }
+  if (u === "/.DS_Store") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(Buffer.from([0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31, 0, 0, 0, 0])) }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
@@ -118,6 +123,9 @@ const expect = [
   ["openid_config_exposed", "info"],
   ["dockercfg_exposed", "critical"],
   ["docker_compose_exposed", "medium"],
+  ["actuator_env_exposed", "high"],
+  ["server_status_exposed", "medium"],
+  ["ds_store_exposed", "low"],
 ]
 let pass = 0, fail = 0
 for (const [id, sev] of expect) {
@@ -147,6 +155,15 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// --header / --cookie regression: custom request headers reach the server on every request
+const outHdr = path.join(tmp, "web-report-headers.json")
+const rh = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--header", "X-Test: abc", "--header", "X-Two: 2", "--cookie", "sid=xyz", "--json", outHdr, "--out", path.join(tmp, "hdr.md"), "--delay", "5", "--quiet"])
+let repH = null
+try { repH = JSON.parse(fs.readFileSync(outHdr, "utf8")) } catch {}
+if (rh.status === 0 && seenHeaders["x-test"] === "abc" && seenHeaders["x-two"] === "2" && seenHeaders["cookie"] === "sid=xyz" && repH && repH.cookieSet === true && (repH.customHeaderNames || []).includes("x-test") && (repH.customHeaderNames || []).includes("cookie")) {
+  console.log(`PASS --header/--cookie sent on requests (${repH.customHeaderNames.join(", ")})`); pass++
+} else { console.log("FAIL --header/--cookie", rh.status, seenHeaders["x-test"], seenHeaders["cookie"], repH && repH.customHeaderNames); fail++ }
 
 // --output-dir regression: report md + json + raw headers all land under the directory
 const outDir = path.join(tmp, "probe-out")
