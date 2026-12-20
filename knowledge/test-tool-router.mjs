@@ -30,6 +30,10 @@ const cases = [
   ["cloud aws s3", "cloud-audit"],
   ["web probe header", "web-recon-passive"],
   ["ad", "ad-enum"],
+  ["CVE-2024-1234", "nuclei-cve"],
+  ["poc cve", "nuclei-cve"],
+  ["wordpress wordlist", "wordlist-by-tech"],
+  ["wordlist theo tech", "wordlist-by-tech"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

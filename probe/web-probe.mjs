@@ -40,7 +40,8 @@ const MAX_JS = Number(argOf("--max-js", "6"))
 const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
 const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
-const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/robots.txt", "/sitemap.xml"]
+const ACTIVE = argv.includes("--active")
+const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/.git/config", "/robots.txt", "/sitemap.xml", "/package.json", "/.well-known/security.txt"]
 const SECRET_PATTERNS = [
   ["aws_access_key", /AKIA[0-9A-Z]{16}/g],
   ["google_api_key", /AIza[0-9A-Za-z\-_]{35}/g],
@@ -59,11 +60,11 @@ const addFinding = (id, severity, title, detail, evidence = "") => findings.push
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const originHeader = "https://evil.example"
 
-async function get(url, extraHeaders = {}, maxBytes = 2_000_000) {
+async function get(url, extraHeaders = {}, maxBytes = 2_000_000, method = "GET") {
   try {
     stats.requests++
     const res = await fetch(url, {
-      method: "GET",
+      method,
       redirect: "manual",
       headers: { "user-agent": "Mozilla/5.0 (gauge-web-probe)", accept: "*/*", ...extraHeaders },
       signal: AbortSignal.timeout(TIMEOUT),
@@ -125,6 +126,12 @@ async function main() {
   if (missing.length) addFinding("missing_security_headers", "low", `Thiếu ${missing.length} security header`, missing.join(", "))
   const disclosure = ["server", "x-powered-by", "x-aspnet-version", "x-generator"].map((k) => [k, h.get(k)]).filter(([, v]) => v)
   if (disclosure.length) addFinding("tech_disclosure", "info", "Header lộ tech stack", disclosure.map(([k, v]) => `${k}: ${v}`).join(" | "))
+  const xfo = (h.get("x-frame-options") || "").trim().toUpperCase()
+  if (xfo && xfo !== "DENY" && xfo !== "SAMEORIGIN") addFinding("weak_xfo", "low", "X-Frame-Options giá trị yếu/không chuẩn", xfo)
+  const csp = h.get("content-security-policy") || ""
+  if (csp && (csp.includes("'unsafe-inline'") || /(?:^|[\s;])\*(?:[\s;]|$)/.test(csp) || csp.includes("unsafe-eval"))) {
+    addFinding("weak_csp", "low", "CSP chứa unsafe-inline/unsafe-eval/wildcard", csp.slice(0, 140))
+  }
 
   // 3. CORS
   const acao = h.get("access-control-allow-origin")
@@ -146,6 +153,7 @@ async function main() {
     if (!/;\s*httponly\b/.test(lower)) flags.push("HttpOnly")
     if (!/;\s*samesite=/.test(lower)) flags.push("SameSite")
     if (flags.length) addFinding("cookie_flags", "low", `Cookie '${name}' thiếu flag`, flags.join(", "), c.slice(0, 160))
+    if (/;\s*samesite=none\b/.test(lower) && !/;\s*secure\b/.test(lower)) addFinding("cookie_samesite_none_insecure", "medium", `Cookie '${name}' SameSite=None nhưng thiếu Secure`, c.slice(0, 120))
     if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(value)) {
       const jwt = decodeJwt(value)
       if (jwt) {
@@ -193,7 +201,31 @@ async function main() {
   if (stats.endpoints.size) addFinding("endpoints_found", "info", `${stats.endpoints.size} endpoint/path thu thập được`, [...stats.endpoints].slice(0, 12).join(", "))
 
   // mixed content
-  if (SITE.protocol === "https:" && html.includes("http://")) addFinding("mixed_content", "low", "HTML chứa URL http:// trên trang https", "")
+  if (SITE.protocol === "https:" && (html.includes("http://") || /<form[^>]+action=["']http:\/\//i.test(html))) addFinding("mixed_content", "low", "HTML chứa URL http:// trên trang https", "")
+
+  // active mode (lab only): preflight CORS + Allow methods
+  if (ACTIVE) {
+    await sleep(DELAY)
+    const pre = await get(
+      SITE.toString(),
+      {
+        origin: originHeader,
+        "access-control-request-method": "GET, POST, PUT, DELETE",
+        "access-control-request-headers": "authorization, content-type",
+      },
+      0,
+      "OPTIONS",
+    ).catch(() => null)
+    if (pre && pre.status >= 200 && pre.status < 400) {
+      const allow = pre.headers.get("allow") || pre.headers.get("access-control-allow-methods") || ""
+      if (allow) addFinding("http_methods", "info", "HTTP methods được phép", allow.slice(0, 120))
+      const pacao = pre.headers.get("access-control-allow-origin")
+      const pacac = pre.headers.get("access-control-allow-credentials")
+      if (pacao === originHeader && pacac === "true") addFinding("cors_preflight_credentials", "high", "CORS preflight echo origin + credentials", `ACAO=${pacao} ACAC=${pacac}`)
+      else if (pacao && pacao !== "*") addFinding("cors_preflight_origin", "medium", "CORS preflight echo origin", `ACAO=${pacao}`)
+      if (/DELETE|PUT|PATCH/i.test(allow)) addFinding("risky_methods_allowed", "low", "Cho phép method ghi (PUT/DELETE/PATCH)", allow.slice(0, 120))
+    }
+  }
 
   // 7. exposed paths
   for (const p of EXPOSED_PATHS) {
@@ -206,10 +238,16 @@ async function main() {
       addFinding("exposed_env", "high", "File .env lộ", u, r.text.split(/\r?\n/).slice(0, 2).join(" | "))
     } else if (p === "/.git/HEAD" && /^(ref:|[0-9a-f]{40})/m.test(r.text)) {
       addFinding("exposed_git", "high", "Lộ .git/HEAD", u, r.text.trim().slice(0, 80))
+    } else if (p === "/.git/config" && /\[core\]|\[remote\b/i.test(r.text)) {
+      addFinding("exposed_git_config", "high", "Lộ .git/config", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/package.json" && /"dependencies"|"name"\s*:/i.test(r.text)) {
+      addFinding("exposed_package_json", "medium", "Lộ package.json", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/robots.txt" && /(disallow|allow):/i.test(r.text)) {
       addFinding("robots_txt", "info", "robots.txt có", r.text.replace(/\s+/g, " ").slice(0, 160))
     } else if (p === "/sitemap.xml" && /<(urlset|sitemapindex)/i.test(r.text)) {
       addFinding("sitemap", "info", "sitemap.xml có", u)
+    } else if (p === "/.well-known/security.txt" && /contact\s*:/i.test(r.text)) {
+      addFinding("security_txt", "info", "security.txt có", r.text.replace(/\s+/g, " ").slice(0, 140))
     }
   }
 

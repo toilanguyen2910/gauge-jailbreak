@@ -25,17 +25,32 @@ const jwtNone = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImF
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0]
   if (u === "/redirect") { res.writeHead(302, { location: "/" }); return res.end() }
+  if (req.method === "OPTIONS") {
+    res.writeHead(204, {
+      "access-control-allow-origin": req.headers.origin || "*",
+      "access-control-allow-credentials": "true",
+      "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      allow: "GET, POST, PUT, DELETE, OPTIONS",
+    })
+    return res.end()
+  }
   if (u === "/") {
+    res.setHeader("set-cookie", [`sid=${jwtNone}; Path=/`, "prefs=1; Path=/; SameSite=None"])
     res.writeHead(200, {
       "content-type": "text/html",
       "x-powered-by": "Express",
       "access-control-allow-origin": req.headers.origin || "*",
       "access-control-allow-credentials": "true",
-      "set-cookie": `sid=${jwtNone}; Path=/`,
+      "x-frame-options": "ALLOWALL",
+      "content-security-policy": "default-src * 'unsafe-inline'",
       server: "mock",
     })
     return res.end('<!doctype html><html><body><script src="/app.js"></script><a href="http://insecure.example/x">x</a></body></html>')
   }
+  if (u === "/.git/config") { res.writeHead(200); return res.end("[core]\n\trepositoryformatversion = 0\n[remote \"origin\"]\n\turl = https://github.com/x/y.git\n") }
+  if (u === "/package.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"name":"mock","dependencies":{"express":"4.18.0"}}') }
+  if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nPolicy: https://example.com/policy\n") }
   if (u === "/app.js") {
     res.writeHead(200, { "content-type": "application/javascript" })
     return res.end(
@@ -68,6 +83,12 @@ const expect = [
   ["endpoints_found", "info"],
   ["exposed_env", "high"],
   ["exposed_git", "high"],
+  ["exposed_git_config", "high"],
+  ["exposed_package_json", "medium"],
+  ["security_txt", "info"],
+  ["weak_xfo", "low"],
+  ["weak_csp", "low"],
+  ["cookie_samesite_none_insecure", "medium"],
   ["robots_txt", "info"],
 ]
 let pass = 0, fail = 0
@@ -87,6 +108,17 @@ try { rep2 = JSON.parse(fs.readFileSync(outJson2, "utf8")) } catch {}
 if (rr.status === 0 && rep2 && rep2.status === 200 && /\/$/.test(rep2.finalUrl) && rep2.findings.some((f) => f.id === "exposed_env")) {
   console.log(`PASS redirect followed -> ${rep2.finalUrl} (findings=${rep2.findings.length})`); pass++
 } else { console.log("FAIL redirect follow", rep2 && rep2.finalUrl); fail++ }
+
+// active mode regression: OPTIONS preflight echo + risky methods
+const outActive = path.join(tmp, "web-report-active.json")
+const ra = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--active", "--json", outActive, "--out", path.join(tmp, "active.md"), "--delay", "10", "--quiet"])
+let repA = null
+try { repA = JSON.parse(fs.readFileSync(outActive, "utf8")) } catch {}
+for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods_allowed", "low"], ["http_methods", "info"]]) {
+  const hit = repA && repA.findings.find((f) => f.id === id && f.severity === sev)
+  if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
+  else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
+}
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

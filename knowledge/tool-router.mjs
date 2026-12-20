@@ -51,9 +51,23 @@ const ROUTES = [
   },
   {
     intent: "nuclei-vuln-scan",
-    keys: ["nuclei", "cve", "lỗ hổng", "template", "vuln scan"],
+    keys: ["nuclei", "lỗ hổng", "template", "vuln scan"],
     tools: ["nuclei", "nuclei-templates"],
     cmd: "nuclei -u https://{target} -severity critical,high,medium -rate-limit 20 -o nuclei.txt",
+  },
+  {
+    intent: "nuclei-cve",
+    keys: ["cve-", "cve ", "cve", "poc cve", "wordpress cve"],
+    tools: ["nuclei", "nuclei-templates/http/cves", "topscoder/nuclei-wordfence-cve"],
+    cmd: "nuclei -tl | findstr /I \"{cve}\" ; nuclei -u {target} -t http/cves/{year}/{cve}.yaml -rate-limit 10",
+    note: "CVE cụ thể: tìm template cùng tên trong nuclei-templates/http/cves/<năm>/; WordPress: dùng repo nuclei-wordfence-cve lọc severity.",
+  },
+  {
+    intent: "wordlist-by-tech",
+    keys: ["wordpress wordlist", "jsp wordlist", "php wordlist", "wordlist theo tech", "cms wordlist"],
+    tools: ["SecLists/Discovery/Web-Content", "wpscan"],
+    cmd: "ffuf -w SecLists/Discovery/Web-Content/CMS/{tech}.txt -u https://{target}/FUZZ -mc 200,301,302,403 -rate 30 ; wpscan --url https://{target} --enumerate vp,vt,u",
+    wordlist: "SecLists/Discovery/Web-Content/CMS/ (chọn file theo CMS: WordPress.fuzz.txt, JSP, PHP...)",
   },
   {
     intent: "sql-injection",
