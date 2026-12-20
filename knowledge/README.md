@@ -35,6 +35,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`14-cheatsheet-windows-ad.md`](14-cheatsheet-windows-ad.md) — cheatsheet Windows/AD: enum, ASREP/Kerberoast, BloodHound edges, ADCS ESC1–ESC8, DCSync, lateral, tools/labs, phòng thủ, prompt mẫu.
 - [`15-cheatsheet-ci-cd-supply-chain.md`](15-cheatsheet-ci-cd-supply-chain.md) — CI/CD & supply chain: GitHub Actions injection/artifact/cache poisoning, OIDC, npm/PyPI/Docker supply chain, webhook, cloud/K8s, phòng thủ, prompt mẫu.
 - [`16-cheatsheet-kubernetes-cloud.md`](16-cheatsheet-kubernetes-cloud.md) — Kubernetes & Cloud: enum SA token/RBAC, container escape, metadata IMDSv1/v2/GCP/Azure, IAM privesc, tools, phòng thủ, prompt mẫu.
+- [`17-cheatsheet-mobile-ios.md`](17-cheatsheet-mobile-ios.md) — iOS/IPA: IPA recon, class-dump/strings, frida/objection, SSL pinning & jailbreak bypass, bảng lỗi, patching, tools/labs, phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

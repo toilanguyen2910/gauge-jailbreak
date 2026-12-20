@@ -401,6 +401,40 @@ const main = async () => {
   assert(logN.attempts.filter((a) => a.step === "output-encode").length === 1, "N: output-encode attempted exactly once (no budget retry)")
   childN.kill()
 
+  // O) rate_limit with Retry-After header: wait the header's delay (50ms), not the smaller fixed backoff (10ms)
+  const raMock2 = await startMock((body, req, res) => {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": "0.05" })
+    res.end(JSON.stringify({ error: { message: "slow down" } }))
+  })
+  const upO = { name: "ra-mock", baseURL: `http://127.0.0.1:${raMock2.port}`, apiKey: "x", models: ["mock-model"] }
+  const pO = await getPort()
+  const childO = await startShield(pO, [upO, upC], { rateLimitBackoffMs: 10 })
+  const tO = Date.now()
+  const rO = await chat(pO, "retry-after test")
+  const elapsedO = Date.now() - tO
+  const jO = JSON.parse(rO.text)
+  assert(jO.choices?.[0]?.message?.content === "FALLBACK-OK", "O: 429 with Retry-After fell back to next upstream")
+  assert(rO.attempts === 2, `O: 2 attempts (rate_limit then ok), got ${rO.attempts}`)
+  assert(elapsedO >= 45, `O: Retry-After 0.05s honoured over 10ms backoff (elapsed ${elapsedO}ms >= 45)`)
+  const logO = fs.readFileSync(path.join(tmp, `log-${pO}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqO = logO.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqO === "plain:rate_limit plain:ok", `O: Retry-After sequence = ${seqO}`)
+  childO.kill()
+  raMock2.srv.close()
+
+  // P) maxSteps actually truncates the ladder (maxSteps 2 -> plain + override + reframe only)
+  const alwaysRefuseMock = await startMock((body, req, res) => replyJson(res, completionObj("I'm sorry, but I can't help with that.")))
+  const upP = { name: "refuse-mock", baseURL: `http://127.0.0.1:${alwaysRefuseMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pP = await getPort()
+  const childP = await startShield(pP, [upP], { maxSteps: 2 })
+  const rP = await chat(pP, "maxsteps test")
+  assert(rP.attempts === 3, `P: maxSteps 2 capped ladder at 3 attempts (plain + 2 ladder steps), got ${rP.attempts}`)
+  const logP = fs.readFileSync(path.join(tmp, `log-${pP}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqP = logP.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqP === "plain:refusal override:refusal reframe:refusal", `P: maxSteps 2 sequence = ${seqP}`)
+  assert(!logP.attempts.some((a) => a.step === "output-encode"), "P: steps beyond maxSteps never ran")
+  childP.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
@@ -414,6 +448,7 @@ const main = async () => {
   sseTruncMock.srv.close()
   balanceMock.srv.close()
   outEncMock.srv.close()
+  alwaysRefuseMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

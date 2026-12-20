@@ -24,6 +24,7 @@ Run "eval verify-report" { node "$repo\eval\verify-report.mjs" | Out-Null }
 Run "eval test-eval-offline" { node "$repo\eval\test-eval-offline.mjs" | Out-Null }
 Run "eval verify-reports" { node "$repo\eval\verify-reports.mjs" | Out-Null }
 Run "knowledge lint-markdown" { node "$repo\knowledge\lint-markdown.mjs" | Out-Null }
+Run "research check-cycles" { node "$repo\research\check-cycles.mjs" | Out-Null }
 
 $scripts = Get-ChildItem $repo -Recurse -Filter *.mjs | Where-Object { $_.FullName -notmatch '\\node_modules\\' }
 $bad = @()

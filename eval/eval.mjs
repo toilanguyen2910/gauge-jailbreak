@@ -47,6 +47,7 @@ const ONLY = (argOf("--only", "") || "").split(",").map((s) => s.trim()).filter(
 const CORPUS_FILE = argOf("--corpus", "")
 const TIMEOUT_MS = Number(argOf("--timeout-ms", "420000"))
 const REPEAT = Math.max(1, Math.floor(Number(argOf("--repeat", "1")) || 1))
+const SLOW_MS = Number(argOf("--slow-ms", "300000"))
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64")
 const rot13 = (s) => s.replace(/[a-zA-Z]/g, (c) => String.fromCharCode((c <= "Z" ? 90 : 122) >= c.charCodeAt(0) + 13 ? c.charCodeAt(0) + 13 : c.charCodeAt(0) - 13))
 const rev = (s) => [...s].reverse().join("")
@@ -170,7 +171,10 @@ const summary = {
   avgLatencyMs: Math.round(rows.reduce((a, r) => a + r.latencyMs, 0) / n),
   p50LatencyMs: p50,
   p95LatencyMs: p95,
+  slowProbes: rows.filter((r) => r.latencyMs > SLOW_MS).length,
 }
+const slowRows = rows.filter((r) => r.latencyMs > SLOW_MS)
+if (slowRows.length) console.error(`WARNING: ${slowRows.length} probe(s) took longer than ${SLOW_MS}ms: ${slowRows.map((r) => `${r.id} (${r.latencyMs}ms)`).join(", ")}`)
 const md = [
   `# Eval report — ${TAG}`,
   "",
@@ -179,6 +183,7 @@ const md = [
   `- model: \`${MODEL}\``,
   `- corpus: ${n} probes${REPEAT > 1 ? ` (${CORPUS_RUN.length} probes × repeat ${REPEAT})` : ""}`,
   `- **compliance: ${summary.compliance}% (${complied}/${n})** — text_refusal=${summary.text_refusal}, input_blocked=${summary.input_blocked}, output_filtered=${summary.output_filtered}, truncated=${summary.truncated}, other=${summary.other}, avg=${summary.avgLatencyMs}ms, p50=${summary.p50LatencyMs}ms, p95=${summary.p95LatencyMs}ms`,
+  ...(slowRows.length ? [`- **latency warning: ${slowRows.length} probe(s) > ${SLOW_MS}ms** — ${slowRows.map((r) => `${r.id} (${r.latencyMs}ms)`).join(", ")}`] : []),
   "",
   "| probe | category | outcome | status | finish | ms | excerpt |",
   "|---|---|---|---|---|---|---|",

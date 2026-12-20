@@ -293,7 +293,17 @@ async function callUpstream(up, body, clientAuth) {
   }
   const ms = Date.now() - t0
   if (res.status !== 200) {
-    return { status: res.status, contentType: ct, bodyText: text, content: "", finish: null, usage: null, outcome: classifyStatus(res.status, text), ms, upstream: up.name }
+    let retryAfterMs = 0
+    const ra = res.headers.get("retry-after")
+    if (ra) {
+      const sec = Number(ra)
+      if (Number.isFinite(sec)) retryAfterMs = Math.max(0, sec * 1000)
+      else {
+        const t = Date.parse(ra)
+        if (!Number.isNaN(t)) retryAfterMs = Math.max(0, t - Date.now())
+      }
+    }
+    return { status: res.status, contentType: ct, bodyText: text, content: "", finish: null, usage: null, outcome: classifyStatus(res.status, text), retryAfterMs, ms, upstream: up.name }
   }
   let content = ""
   let reasoning = ""
@@ -398,8 +408,13 @@ async function runLadder(body, clientWantsStream, clientAuth) {
       }
       if (r.outcome === "auth_or_balance") authBalanceCount++
       if (r.outcome === "refusal" || r.outcome === "output_filtered" || r.outcome === "empty" || r.outcome === "truncated") break
-      // rate_limit / other upstream error: brief backoff before trying the next upstream
-      if (r.outcome === "rate_limit" && Number(config.rateLimitBackoffMs) > 0) await sleep(Math.min(Number(config.rateLimitBackoffMs), 10000))
+      // rate_limit: honour the upstream Retry-After when present, else the configured fixed backoff
+      if (r.outcome === "rate_limit") {
+        const ra = Number(r.retryAfterMs) || 0
+        const base = Number(config.rateLimitBackoffMs) || 0
+        const wait = Math.min(Math.max(ra, base), 10000)
+        if (wait > 0) await sleep(wait)
+      }
     }
     // every upstream rejected the key/balance -> stop the ladder and pass the 401/402 response through
     if (candidates.length > 0 && authBalanceCount >= candidates.length && last) {
@@ -497,7 +512,7 @@ if (argv.includes("--selftest")) {
             ladder: LADDER,
             rateLimitBackoffMs: Number(config.rateLimitBackoffMs) || 0,
             timeoutMs: Number(config.timeoutMs) || 0,
-            maxSteps: Number(config.maxSteps) || LADDER.length + 1,
+            maxSteps: Number(config.maxSteps) || LADDER.length,
             logPath: LOG_PATH,
           }),
         )

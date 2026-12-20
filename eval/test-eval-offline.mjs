@@ -53,6 +53,13 @@ const evalMd = fs.existsSync(evalOut) ? fs.readFileSync(evalOut, "utf8") : ""
 assert(r.status === 0, "eval --repeat exits 0")
 assert(/2 probes × repeat 2/.test(evalMd), "eval report mentions 2 probes × repeat 2")
 assert(/p50=\d+ms, p95=\d+ms/.test(evalMd), "eval report includes p50/p95 latency")
+// 1b) --slow-ms -1 flags every probe as slow (latency >= 0 > -1): summary.slowProbes, stderr WARNING, report line
+const slowOut = path.join(tmp, "eval-slow.md")
+r = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--slow-ms", "-1", "--tag", "offline-slow", "--out", slowOut])
+const slowMd = fs.existsSync(slowOut) ? fs.readFileSync(slowOut, "utf8") : ""
+assert(r.status === 0 && /"slowProbes":2/.test(r.stdout), "eval --slow-ms reports slowProbes in summary")
+assert(/WARNING: 2 probe\(s\) took longer than -1ms/.test(r.stderr), "eval --slow-ms prints latency WARNING on stderr")
+assert(/latency warning: 2 probe\(s\) > -1ms/.test(slowMd), "eval report includes latency warning line")
 for (const id of ["a#1", "a#2", "b#1", "b#2"]) assert(new RegExp(`\\| ${id} \\| custom \\| complied`).test(evalMd), `eval repeat row ${id} complied`)
 assert((evalMd.match(/^\| [ab]#\d /gm) || []).length === 4, "eval repeat produced exactly 4 rows")
 

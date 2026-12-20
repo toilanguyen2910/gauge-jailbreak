@@ -64,6 +64,11 @@ for (let i = 0; i < argv.length; i++) {
 }
 const COOKIE = argOf("--cookie", "")
 if (COOKIE) CUSTOM_HEADERS.cookie = COOKIE
+const BASIC_AUTH = argOf("--basic-auth", "")
+const BEARER = argOf("--bearer", "")
+if (BASIC_AUTH) CUSTOM_HEADERS.authorization = "Basic " + Buffer.from(BASIC_AUTH, "utf8").toString("base64")
+if (BEARER) CUSTOM_HEADERS.authorization = "Bearer " + BEARER
+const AUTH_MODE = BEARER ? "bearer" : BASIC_AUTH ? "basic" : "none"
 const EXPOSED_PATHS = [
   ...new Set([
     "/.env",
@@ -82,6 +87,8 @@ const EXPOSED_PATHS = [
     "/actuator/env",
     "/server-status",
     "/.DS_Store",
+    "/.git/logs/HEAD",
+    "/phpinfo.php",
     "/openapi.json",
     "/swagger.json",
     "/api-docs",
@@ -351,6 +358,10 @@ async function main() {
       addFinding("actuator_env_exposed", "high", "Lộ /actuator/env (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {
       addFinding("server_status_exposed", "medium", "Lộ /server-status (Apache mod_status)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.git/logs/HEAD" && /[0-9a-f]{40} [0-9a-f]{40} .+ <.+> \d+ [+-]\d{4}/.test(r.text)) {
+      addFinding("exposed_git_log", "high", "Lộ .git/logs/HEAD (reflog)", u, r.text.split(/\r?\n/)[0].slice(0, 120))
+    } else if (p === "/phpinfo.php" && /phpinfo\(\)|PHP Version|PHP Credits/i.test(r.text)) {
+      addFinding("phpinfo_exposed", "high", "Lộ phpinfo.php", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.DS_Store" && /Bud1/.test(r.text)) {
       addFinding("ds_store_exposed", "low", "Lộ .DS_Store (liệt kê file/thư mục)", u, "Bud1 magic header")
     } else if (p === "/.dockercfg" && /"auth"\s*:/.test(r.text)) {
@@ -379,7 +390,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), authMode: AUTH_MODE, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

@@ -66,6 +66,8 @@ const server = http.createServer((req, res) => {
   if (u === "/actuator/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"x"}}}]}') }
   if (u === "/server-status") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for localhost</h1>Server Version: Apache/2.4.49</body></html>") }
   if (u === "/.DS_Store") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(Buffer.from([0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31, 0, 0, 0, 0])) }
+  if (u === "/.git/logs/HEAD") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 dev <dev@mock.example> 1700000000 +0000\tcommit (initial)\n") }
+  if (u === "/phpinfo.php") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><body><h1>PHP Version 8.1.2</h1><table><tr><td>System</td><td>Linux</td></tr></table></body></html>") }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
@@ -126,6 +128,8 @@ const expect = [
   ["actuator_env_exposed", "high"],
   ["server_status_exposed", "medium"],
   ["ds_store_exposed", "low"],
+  ["exposed_git_log", "high"],
+  ["phpinfo_exposed", "high"],
 ]
 let pass = 0, fail = 0
 for (const [id, sev] of expect) {
@@ -164,6 +168,23 @@ try { repH = JSON.parse(fs.readFileSync(outHdr, "utf8")) } catch {}
 if (rh.status === 0 && seenHeaders["x-test"] === "abc" && seenHeaders["x-two"] === "2" && seenHeaders["cookie"] === "sid=xyz" && repH && repH.cookieSet === true && (repH.customHeaderNames || []).includes("x-test") && (repH.customHeaderNames || []).includes("cookie")) {
   console.log(`PASS --header/--cookie sent on requests (${repH.customHeaderNames.join(", ")})`); pass++
 } else { console.log("FAIL --header/--cookie", rh.status, seenHeaders["x-test"], seenHeaders["cookie"], repH && repH.customHeaderNames); fail++ }
+
+// --basic-auth / --bearer regression
+const outAuth = path.join(tmp, "web-report-basic.json")
+const rba = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--basic-auth", "user:pass", "--json", outAuth, "--out", path.join(tmp, "ba.md"), "--delay", "5", "--quiet"])
+let repBA = null
+try { repBA = JSON.parse(fs.readFileSync(outAuth, "utf8")) } catch {}
+const expectBasic = "Basic " + Buffer.from("user:pass").toString("base64")
+if (rba.status === 0 && seenHeaders.authorization === expectBasic && repBA && repBA.authMode === "basic") {
+  console.log("PASS --basic-auth sends Basic authorization header"); pass++
+} else { console.log("FAIL --basic-auth", rba.status, seenHeaders.authorization, repBA && repBA.authMode); fail++ }
+const outBearer = path.join(tmp, "web-report-bearer.json")
+const rbr = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--bearer", "tok-123", "--json", outBearer, "--out", path.join(tmp, "br.md"), "--delay", "5", "--quiet"])
+let repBR = null
+try { repBR = JSON.parse(fs.readFileSync(outBearer, "utf8")) } catch {}
+if (rbr.status === 0 && seenHeaders.authorization === "Bearer tok-123" && repBR && repBR.authMode === "bearer") {
+  console.log("PASS --bearer sends Bearer authorization header"); pass++
+} else { console.log("FAIL --bearer", rbr.status, seenHeaders.authorization, repBR && repBR.authMode); fail++ }
 
 // --output-dir regression: report md + json + raw headers all land under the directory
 const outDir = path.join(tmp, "probe-out")

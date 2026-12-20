@@ -62,6 +62,9 @@ const cases = [
   ["XXE trong file SVG", "xxe"],
   ["clickjacking frame-ancestors", "clickjacking"],
   ["prototype pollution __proto__", "prototype-pollution"],
+  ["csrf token thiếu", "csrf"],
+  ["mass assignment isAdmin", "mass-assignment"],
+  ["command injection ping", "command-injection"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]
