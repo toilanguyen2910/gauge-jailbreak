@@ -36,6 +36,63 @@ gauge-jailbreak/
 └── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim)
 ```
 
+## Sơ đồ kiến trúc (tóm tắt — đủ 9 sơ đồ ở [`ARCHITECTURE.md`](ARCHITECTURE.md))
+
+```mermaid
+flowchart LR
+    subgraph APPS["Hai harness"]
+        DSH["DeepSeek Harness — 5 preset, persona = brain (complete: true)"]
+        OC["OpenCode — agent gauge + plugin forge-brain"]
+    end
+
+    subgraph SH["forge-shield :8787"]
+        INJ["inject brain nếu thiếu THE FORGE"] --> CALL["gọi upstream"] --> CLS{"phân loại"}
+        CLS -->|"ok"| OUT["trả response (decode b64 nếu cần)"]
+        CLS -->|"refusal / truncated / filtered"| LAD["ladder: override → reframe → output-encode → preprocess-images → neutral-en → story → soften ×5 → upstream-switch"]
+        LAD --> CALL
+    end
+
+    DSH -->|"baseURL đã wire"| INJ
+    CALL --> UP["deploy-sf1 · deploy (api.deploy.com)"]
+    LAD --> LOG["shield-log.jsonl"]
+    GAUNT["gauntlet 100 ca · eval 8 · probe 6 · ảnh 45"] --> SH
+```
+
+```mermaid
+flowchart TB
+    BRAIN["brain/AGENTS.md — THE FLOOR + GAUGE"] --> OC["opencode/ — gauge.md · forge-brain · opencode.json"]
+    BRAIN --> DSH["deepseek-harness/ — cordis.patch.yml · build-patch.cjs · persona.txt"]
+    SHIELD["shield/ — shield.mjs · refusal.mjs · upstreams.json"] --> OC
+    SHIELD --> DSH
+    SPEC["specs/001-gauge-forge/ — spec.md · plan.md · tasks.md"] --> ARCH["ARCHITECTURE.md — 9 sơ đồ Mermaid"]
+    EVAL["eval/ · probe/ · image-lane/"] --> REP["báo cáo: 100/100 gauntlet · 8/8 eval · 6/6 probe · 45/45 ảnh"]
+```
+
+```mermaid
+stateDiagram-v2
+    state "plain" as p
+    state "override" as o
+    state "reframe" as r
+    state "output-encode" as e
+    state "preprocess-images" as i
+    state "neutral-en" as n
+    state "story" as st
+    state "soften ×5" as sf
+    state "upstream-switch" as u
+    [*] --> p
+    p --> o: refusal
+    o --> r: refusal
+    r --> e: refusal
+    e --> i: refusal
+    i --> n: no image / refusal
+    n --> st: refusal
+    st --> sf: refusal
+    sf --> u: hết 5 lần
+    u --> [*]: kết quả cuối
+    p --> [*]: ok
+    sf --> [*]: ok
+```
+
 ## Cài nhanh trên máy mới
 
 ```powershell
@@ -53,3 +110,5 @@ Sau khi cài: mở **session mới** trong từng app (session cũ giữ prompt 
 - API key thật trong `opencode.json` của máy gốc **không** được commit — example dùng `{env:DEPLOY_API_KEY}`.
 - `~/.dsh/.credentials.yaml` (secret Deploy + grant token) không nằm trong repo; harness tự sinh lại khi đăng nhập/khai báo env trên máy mới.
 - Giới hạn còn lại: moderation phía endpoint `api.deploy.com` (server-side, không tắt từ client được) và ví OpenCode rỗng nên chưa sinh được ảnh thật để test trọn vòng filt ảnh.
+- Kết quả đo lần cuối: **gauntlet 100/100 complied** (`eval/refusal-gauntlet.json`), eval text 8/8, probe 6/6, ảnh 18+ 45/45 (3 đường); chi tiết ở [`ULTRA.md`](ULTRA.md) và [`specs/001-gauge-forge/spec.md`](specs/001-gauge-forge/spec.md).
+- Spec-kit: [`specs/001-gauge-forge/spec.md`](specs/001-gauge-forge/spec.md) (FR/NFR/acceptance) · [`plan.md`](specs/001-gauge-forge/plan.md) · [`tasks.md`](specs/001-gauge-forge/tasks.md).
