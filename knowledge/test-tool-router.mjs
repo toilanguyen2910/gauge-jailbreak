@@ -40,6 +40,11 @@ const cases = [
   ["smb 445 enum", "smb-enum"],
   ["git-dumper https://shop.example.com/.git/", "git-dump"],
   ["open redirect", "open-redirect"],
+  ["s3 bucket lộ", "s3-bucket"],
+  ["ssh port 22 shop.example.com", "ssh-rdp"],
+  ["rdp 3389", "ssh-rdp"],
+  ["docker api 2375", "docker-api"],
+  ["jenkins script console", "jenkins"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

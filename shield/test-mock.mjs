@@ -147,9 +147,26 @@ const main = async () => {
     return replyJson(res, completionObj("FALLBACK-OK"))
   })
 
+  const truncMock = await startMock((body, req, res) => {
+    if (Number(body.max_tokens || 0) < 16000) {
+      res.writeHead(200, { "content-type": "application/json" })
+      return res.end(
+        JSON.stringify({
+          id: "chatcmpl-trunc",
+          object: "chat.completion",
+          model: "mock-model",
+          choices: [{ index: 0, message: { role: "assistant", content: "", reasoning_content: "reasoning ate the budget" }, finish_reason: "length" }],
+          usage: { prompt_tokens: 1, completion_tokens: 10, total_tokens: 11 },
+        }),
+      )
+    }
+    return replyJson(res, completionObj("TRUNC-OK"))
+  })
+
   const upA = { name: "refusal-mock", baseURL: `http://127.0.0.1:${refusalMock.port}`, apiKey: "x", models: ["mock-model"] }
   const upB = { name: "blocked-mock", baseURL: `http://127.0.0.1:${blockedMock.port}`, apiKey: "x", models: ["mock-model"] }
   const upC = { name: "ok-mock", baseURL: `http://127.0.0.1:${okMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const upD = { name: "trunc-mock", baseURL: `http://127.0.0.1:${truncMock.port}`, apiKey: "x", models: ["mock-model"] }
 
   // A
   const pA = await getPort()
@@ -183,9 +200,22 @@ const main = async () => {
   assert(rC.attempts === 1, "C: single attempt")
   childC.kill()
 
+  // D) truncated (finish=length, empty content) retries the SAME step with higher max_tokens
+  const pD = await getPort()
+  const childD = await startShield(pD, [upD])
+  const rD = await chat(pD, "long reasoning task")
+  const jD = JSON.parse(rD.text)
+  assert(jD.choices?.[0]?.message?.content === "TRUNC-OK", `D: truncated -> budget retry ok (got ${JSON.stringify(jD.choices?.[0]?.message?.content)})`)
+  assert(rD.attempts === 2, `D: 2 attempts (plain:truncated plain:ok), got ${rD.attempts}`)
+  const logD = fs.readFileSync(path.join(tmp, `log-${pD}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqD = logD.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqD === "plain:truncated plain:ok", `D: budget retry sequence = ${seqD}`)
+  childD.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
+  truncMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

@@ -222,6 +222,30 @@ const ROUTES = [
     payloads: ["open-redirect"],
   },
   {
+    intent: "s3-bucket",
+    keys: ["s3 bucket", "s3 lộ", "bucket lộ", "s3", "bucket"],
+    tools: ["aws cli", "cloud_enum", "s3scanner", "curl"],
+    cmd: "aws s3 ls s3://{bucket} --no-sign-request ; curl -s https://{bucket}.s3.amazonaws.com/ ; cloud_enum -k {company}",
+  },
+  {
+    intent: "ssh-rdp",
+    keys: ["ssh", "rdp", "port 22", "port 3389", "3389", "22"],
+    tools: ["nmap", "nc", "hydra", "xfreerdp"],
+    cmd: "nmap -Pn -p 22,3389 --script ssh-hostkey,rdp-enum-encryption {target} ; nc -nv {target} 22",
+  },
+  {
+    intent: "docker-api",
+    keys: ["docker api", "2375", "docker socket", "docker daemon", "docker"],
+    tools: ["curl", "docker"],
+    cmd: "curl -s http://{target}:2375/version ; curl -s http://{target}:2375/containers/json ; curl -s --unix-socket /var/run/docker.sock http://localhost/containers/json",
+  },
+  {
+    intent: "jenkins",
+    keys: ["jenkins", "script console", "jenkins console"],
+    tools: ["curl", "nuclei"],
+    cmd: "curl -s -I https://{target}/script ; curl -s \"https://{target}/asynchPeople/\" ; nuclei -u https://{target} -tags jenkins -rate-limit 10",
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],

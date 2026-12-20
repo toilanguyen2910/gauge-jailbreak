@@ -41,20 +41,36 @@ const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
 const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
+const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean)
 const EXPOSED_PATHS = [
-  "/.env",
-  "/.git/HEAD",
-  "/.git/config",
-  "/.svn/entries",
-  "/.hg/requires",
-  "/robots.txt",
-  "/sitemap.xml",
-  "/package.json",
-  "/.well-known/security.txt",
-  "/.well-known/change-password",
-  "/openapi.json",
-  "/swagger.json",
-  "/api-docs",
+  ...new Set([
+    "/.env",
+    "/.git/HEAD",
+    "/.git/config",
+    "/.svn/entries",
+    "/.hg/requires",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/package.json",
+    "/.well-known/security.txt",
+    "/.well-known/change-password",
+    "/openapi.json",
+    "/swagger.json",
+    "/api-docs",
+    ...CUSTOM_EXPOSED.map((p) => (p.startsWith("/") ? p : "/" + p)),
+  ]),
+]
+const VERSION_HINTS = [
+  { re: /Apache\/2\.4\.(?:4[0-9]|[1-3][0-9]|[0-9])(?!\d)/i, hint: "Apache 2.4.0–2.4.49: CVE-2021-41773 / CVE-2021-42013 (path traversal → RCE); 2.4.50: CVE-2021-42013" },
+  { re: /Apache\/2\.[0-3](?:\.|\b)/i, hint: "Apache 2.0–2.3 EOL (từ 2017) — nhiều CVE cũ, nâng cấp" },
+  { re: /nginx\/1\.(?:[0-9]|1[0-9]|2[0-2])(?:\.|\b)/i, hint: "nginx ≤ 1.22 cũ — tra CVE theo bản cụ thể; HTTP/2 Rapid Reset ảnh hưởng 1.25.0–1.25.2 (CVE-2023-44487)" },
+  { re: /PHP\/[5-7]\./i, hint: "PHP 5–7 EOL — nhiều CVE; kiểm tra bản cụ thể" },
+  { re: /IIS\/[6-7]/i, hint: "IIS 6/7 cũ — nhiều CVE; xem bản vá" },
+  { re: /OpenSSL\/1\.0\./i, hint: "OpenSSL 1.0 EOL — Heartbleed CVE-2014-0160 nếu < 1.0.1g" },
+  { re: /lighttpd\/1\.4/i, hint: "lighttpd 1.4 cũ — kiểm tra CVE theo bản" },
 ]
 const SECRET_PATTERNS = [
   ["aws_access_key", /AKIA[0-9A-Z]{16}/g],
@@ -149,6 +165,9 @@ async function main() {
   const serverAll = `${h.get("server") || ""} ${h.get("x-powered-by") || ""}`
   if (/\b(?:Apache\/(?:1\.|2\.[0-3])|nginx\/(?:0\.|1\.(?:[0-9]\.|1[0-9]|2[0-2]))|PHP\/[5-7]\.[0-4]|PHP\/7\.[0-3]\b|IIS\/[6-7]|OpenSSL\/1\.0|lighttpd\/1\.4)/i.test(serverAll)) {
     addFinding("old_server_version", "low", "Server/X-Powered-By phiên bản cũ", serverAll.trim().slice(0, 100))
+  }
+  for (const vh of VERSION_HINTS) {
+    if (vh.re.test(serverAll)) addFinding("version_cve_hint", "low", "Gợi ý CVE theo version", vh.hint)
   }
 
   // 3. CORS
@@ -283,6 +302,8 @@ async function main() {
       addFinding("api_docs_exposed", "medium", `API docs lộ (${p})`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/api-docs" && /swagger-ui|redoc|"openapi"\s*:/i.test(r.text)) {
       addFinding("api_docs_exposed", "medium", "Swagger/ReDoc UI lộ (/api-docs)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (CUSTOM_EXPOSED.includes(p.replace(/^\//, "")) || CUSTOM_EXPOSED.includes(p)) {
+      addFinding("exposed_path", "low", `Path tuỳ biến trả 200: ${p}`, u, r.text.replace(/\s+/g, " ").slice(0, 120))
     }
   }
 

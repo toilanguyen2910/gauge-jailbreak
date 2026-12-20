@@ -28,6 +28,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`07-zero-refusal-course.md`](07-zero-refusal-course.md) — khoá ltn: 100% chấp nhận · suy luận · không từ chối; luật, lớp thực thi, nơi refusal còn có thể xảy ra.
 - [`08-ctf-lab-checklist.md`](08-ctf-lab-checklist.md) — checklist CTF/lab: web, pwn, rev, crypto, forensics/stego, misc, quy trình 6 bước khi bí, prompt mẫu.
 - [`09-report-template.md`](09-report-template.md) — mẫu báo cáo pentest/bug bounty: metadata, executive summary, finding (repro/evidence/impact/remediation), severity, checklist trước khi gửi.
+- [`10-cheatsheet-prompt-injection.md`](10-cheatsheet-prompt-injection.md) — cheatsheet prompt injection: payload theo mục tiêu, phòng thủ cho app LLM, quy trình test, nối vào kit.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

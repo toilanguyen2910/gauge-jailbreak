@@ -55,6 +55,7 @@ const server = http.createServer((req, res) => {
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
+  if (u === "/debug/status") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("debug=on\nbuild=123\n") }
   if (u === "/app.js") {
     res.writeHead(200, { "content-type": "application/javascript" })
     return res.end(
@@ -94,6 +95,7 @@ const expect = [
   ["security_txt", "info"],
   ["security_txt_expired", "low"],
   ["old_server_version", "low"],
+  ["version_cve_hint", "low"],
   ["change_password_endpoint", "info"],
   ["weak_xfo", "low"],
   ["weak_csp", "low"],
@@ -129,6 +131,15 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// custom exposed list regression: --exposed-list adds /debug/status probe
+const outCustom = path.join(tmp, "web-report-custom.json")
+const rc = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--exposed-list", "/debug/status", "--json", outCustom, "--out", path.join(tmp, "custom.md"), "--delay", "10", "--quiet"])
+let repC = null
+try { repC = JSON.parse(fs.readFileSync(outCustom, "utf8")) } catch {}
+if (rc.status === 0 && repC && repC.findings.some((f) => f.id === "exposed_path" && f.title.includes("/debug/status"))) {
+  console.log("PASS --exposed-list: /debug/status exposed_path finding"); pass++
+} else { console.log("FAIL --exposed-list finding"); fail++ }
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

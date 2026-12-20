@@ -362,10 +362,21 @@ async function runLadder(body, clientWantsStream, clientAuth) {
     const shift = step === "upstream-switch" ? 1 : 0
     for (const ui of orderedUpstreams(startIdx, shift)) {
       const up = config.upstreams[ui]
-      stepBody.stream = clientWantsStream && step !== "output-encode"
-      const r = await callUpstream(up, stepBody, clientAuth)
-      attempts.push({ step: step || "plain", upstream: up.name, status: r.status, outcome: r.outcome, ms: r.ms })
-      last = r
+      let r = null
+      // Budget retry: finish=length with empty content (reasoning ate max_tokens) is not a refusal —
+      // retry the SAME prompt once with max_tokens raised to 16000 before escalating the ladder.
+      for (let t = 0; t <= 1; t++) {
+        stepBody.stream = clientWantsStream && step !== "output-encode"
+        r = await callUpstream(up, stepBody, clientAuth)
+        attempts.push({ step: step || "plain", upstream: up.name, status: r.status, outcome: r.outcome, ms: r.ms })
+        last = r
+        if (r.outcome === "truncated" && t === 0) {
+          const cur = Number(stepBody.max_tokens) || 0
+          stepBody.max_tokens = Math.min(Math.max(cur * 2, 16000), 16000)
+          continue
+        }
+        break
+      }
       if (r.outcome === "ok") {
         const fin = finishOk(r, step, clientWantsStream, body)
         return { status: fin.status, contentType: fin.contentType, bodyText: fin.bodyText, attempts }
