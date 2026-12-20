@@ -312,6 +312,19 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "secret-scan",
+    keys: ["secret scan", "secret-scan", "hardcoded secret", "api key lộ", "leaked key"],
+    tools: ["gitleaks", "trufflehog", "grep"],
+    cmd: "gitleaks detect --source . -v ; trufflehog git file://. --only-verified ; grep -rInE 'AKIA[0-9A-Z]{16}|sk_live_|ghp_|eyJ' .",
+    payloads: ["secrets-regex"],
+  },
+  {
+    intent: "smtp-enum",
+    keys: ["smtp enum", "smtp-enum", "smtp user enumeration", "vrfy"],
+    tools: ["smtp-user-enum", "nmap", "swaks"],
+    cmd: "smtp-user-enum -M VRFY -U users.txt -t {target} ; nmap -p25 --script smtp-enum-users,smtp-open-relay {target} ; swaks --to user@domain --server {target} --quit-after RCPT",
+  },
+  {
     intent: "powershell-encoded",
     keys: ["powershell encoded", "encodedcommand", "powershell -enc", "powershell dropper"],
     tools: ["powershell", "pwsh", "base64"],

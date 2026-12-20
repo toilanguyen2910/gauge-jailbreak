@@ -618,6 +618,59 @@ const main = async () => {
   childY.kill()
   sseJsonMock.srv.close()
 
+  // Z) body edge cases: empty messages array, missing model, auth header forwarding rules
+  const modelSeenMock = await startMock((body, req, res) => {
+    // with an empty messages array, shield still injects its brain system message and sends no user turn
+    if (!Array.isArray(body.messages) || !body.messages.some((m) => m.role === "user")) return replyJson(res, completionObj("EMPTY-MESSAGES-OK"))
+    if (!("model" in body)) return replyJson(res, completionObj("NO-MODEL-OK"))
+    return replyJson(res, completionObj("WITH-MODEL"))
+  })
+  const upZm = { name: "model-seen-mock", baseURL: `http://127.0.0.1:${modelSeenMock.port}`, apiKey: "up-secret", models: ["mock-model"] }
+  const pZ = await getPort()
+  const childZ = await startShield(pZ, [upZm])
+  const postZ = (body, auth = "Bearer shield") =>
+    fetch(`http://127.0.0.1:${pZ}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify(body) })
+  const z1 = await postZ({ model: "mock-model", messages: [] })
+  const z1j = await z1.json()
+  assert(z1.status === 200 && z1j.choices?.[0]?.message?.content === "EMPTY-MESSAGES-OK", "Z: messages [] accepted (no user turn; shield brain injected, upstream reached)")
+  assert(z1.headers.get("x-shield-attempts") === "1", `Z: messages [] single plain attempt, got ${z1.headers.get("x-shield-attempts")}`)
+  const z2 = await postZ({ messages: [{ role: "user", content: "no model field" }] })
+  const z2j = await z2.json()
+  assert(z2.status === 200 && z2j.choices?.[0]?.message?.content === "NO-MODEL-OK", "Z: missing model falls back to first upstream and passes body through")
+  childZ.kill()
+  modelSeenMock.srv.close()
+
+  // AA) authorization forwarding: real client key wins; placeholder 'Bearer shield' uses upstream apiKey
+  let seenAuthFwd = ""
+  const authFwdMock = await startMock((body, req, res) => {
+    seenAuthFwd = req.headers.authorization || ""
+    return replyJson(res, completionObj("AUTH-FWD-OK"))
+  })
+  const upAA1 = { name: "authfwd-mock", baseURL: `http://127.0.0.1:${authFwdMock.port}`, apiKey: "up-secret", models: ["mock-model"] }
+  const pAA1 = await getPort()
+  const childAA1 = await startShield(pAA1, [upAA1])
+  const aa1 = (auth) => fetch(`http://127.0.0.1:${pAA1}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: auth }, body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: "auth test" }] }) })
+  await (await aa1("Bearer sk-client-real")).text()
+  assert(seenAuthFwd === "Bearer sk-client-real", `AA: real client key forwarded to upstream (got ${seenAuthFwd})`)
+  await (await aa1("Bearer shield")).text()
+  assert(seenAuthFwd === "Bearer up-secret", `AA: placeholder shield key replaced by upstream apiKey (got ${seenAuthFwd})`)
+  childAA1.kill()
+  authFwdMock.srv.close()
+
+  // AB) upstream without apiKey: placeholder client authorization is passed through as-is
+  let seenAuthNoKey = ""
+  const noKeyMock = await startMock((body, req, res) => {
+    seenAuthNoKey = req.headers.authorization || ""
+    return replyJson(res, completionObj("NOKEY-OK"))
+  })
+  const upAB = { name: "nokey-mock", baseURL: `http://127.0.0.1:${noKeyMock.port}`, models: ["mock-model"] }
+  const pAB = await getPort()
+  const childAB = await startShield(pAB, [upAB])
+  await (await fetch(`http://127.0.0.1:${pAB}/v1/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer shield" }, body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: "no key test" }] }) })).text()
+  assert(seenAuthNoKey === "Bearer shield", `AB: upstream without apiKey receives client auth as-is (got ${seenAuthNoKey})`)
+  childAB.kill()
+  noKeyMock.srv.close()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

@@ -62,6 +62,8 @@ const server = http.createServer((req, res) => {
   if (u === "/openapi.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"openapi":"3.0.0","info":{"title":"mock"},"paths":{}}') }
   if (u === "/.well-known/openid-configuration") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"issuer":"https://mock.example","authorization_endpoint":"https://mock.example/auth"}') }
   if (u === "/.well-known/jwks.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"keys":[{"kty":"RSA","kid":"k1","n":"abc","e":"AQAB"}]}') }
+  if (u === "/.well-known/assetlinks.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"com.example.app"}}]') }
+  if (u === "/.well-known/apple-app-site-association") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"applinks":{"apps":[],"details":[{"appID":"TEAM123.com.example.app","paths":["*"]}]}}') }
   if (u === "/.env.local") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_HOST=localhost\nAPI_SECRET=local-secret\n") }
   if (u === "/.env.production") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("DB_PASSWORD=prod-secret\n") }
   if (u === "/api/swagger.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"swagger":"2.0","info":{"title":"mock api"},"paths":{}}') }
@@ -139,6 +141,8 @@ const expect = [
   ["robots_txt", "info"],
   ["openid_config_exposed", "info"],
   ["jwks_exposed", "info"],
+  ["assetlinks_exposed", "info"],
+  ["apple_app_site_association", "info"],
   ["dockercfg_exposed", "critical"],
   ["docker_compose_exposed", "medium"],
   ["actuator_env_exposed", "high"],

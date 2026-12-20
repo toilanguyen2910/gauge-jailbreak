@@ -99,6 +99,8 @@ const EXPOSED_PATHS = [
     "/.well-known/change-password",
     "/.well-known/openid-configuration",
     "/.well-known/jwks.json",
+    "/.well-known/assetlinks.json",
+    "/.well-known/apple-app-site-association",
     "/.dockercfg",
     "/docker-compose.yml",
     "/actuator/env",
@@ -385,6 +387,10 @@ async function main() {
       addFinding("openid_config_exposed", "info", "OpenID configuration công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.well-known/jwks.json" && /"keys"\s*:\s*\[/.test(r.text)) {
       addFinding("jwks_exposed", "info", "JWKS công khai (.well-known/jwks.json)", u, `${(r.text.match(/"kid"/g) || []).length} key(s) public`)
+    } else if (p === "/.well-known/assetlinks.json" && /"relation"\s*:\s*\[|"target"\s*:/.test(r.text)) {
+      addFinding("assetlinks_exposed", "info", "Android assetlinks.json công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.well-known/apple-app-site-association" && /"applinks"\s*:|"webcredentials"\s*:/.test(r.text)) {
+      addFinding("apple_app_site_association", "info", "Apple app-site-association công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/actuator/env" && /"propertySources"|"activeProfiles"/.test(r.text)) {
       addFinding("actuator_env_exposed", "high", "Lộ /actuator/env (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {

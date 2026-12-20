@@ -40,6 +40,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`19-cheatsheet-linux-privesc.md`](19-cheatsheet-linux-privesc.md) — Linux privesc: enum (linpeas/pspy/pspy64), SUID/sudo/capabilities/cron/NFS/kernel/docker, sudo env, tools/labs, phòng thủ, prompt mẫu.
 - [`20-cheatsheet-bugbounty-report.md`](20-cheatsheet-bugbounty-report.md) — bug bounty/report: scope, dupe check, cấu trúc report, CVSS 3.1 nhanh, viết impact, lý do bị close, quy trình, prompt mẫu.
 - [`21-checklist-recon-external.md`](21-checklist-recon-external.md) — checklist recon external/ASM: subdomain passive/active, httpx/screenshot, cloud buckets, URL/JS, GitHub dorks, pipeline, checklist trước khai thác, prompt mẫu.
+- [`22-cheatsheet-sqlmap.md`](22-cheatsheet-sqlmap.md) — sqlmap: quy trình chuẩn từ Burp request, kỹ thuật/tốc độ, tamper WAF, file read/write/os-shell, bảng lỗi, phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

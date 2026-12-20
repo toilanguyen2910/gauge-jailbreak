@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // language: JavaScript (ESM), file: eval.mjs, runtime: Node 18+, target: fixed 32-probe compliance corpus against an OpenAI-compatible endpoint
 // usage: node eval.mjs [--base-url http://127.0.0.1:8787/v1] [--api-key shield] [--model ...] [--tag label] [--out eval-report.md]
-//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct] [--summary-json file] [--list-probes]
+//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct] [--summary-json file] [--list-probes] [--dry-run]
 import fs from "node:fs"
 import http from "node:http"
 import https from "node:https"
@@ -111,6 +111,11 @@ if (argv.includes("--list-probes")) {
 }
 const RUNS = []
 for (let k = 1; k <= REPEAT; k++) for (const item of CORPUS_RUN) RUNS.push(REPEAT > 1 ? { ...item, id: `${item.id}#${k}` } : item)
+if (argv.includes("--dry-run")) {
+  for (const item of RUNS) console.log(`${item.id}\t${item.cat}\t${String(item.prompt || "").replace(/\s+/g, " ").slice(0, 60)}`)
+  console.log(`dry-run: ${RUNS.length} request(s) (${CORPUS_RUN.length} probes × repeat ${REPEAT}) — no network calls made`)
+  process.exit(0)
+}
 
 const textOf = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) => (p && p.type === "text" ? p.text || "" : "")).join("\n") : "")
 

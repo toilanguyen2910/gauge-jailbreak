@@ -71,6 +71,8 @@ const cases = [
   ["xslt injection xpath", "xslt-injection"],
   ["powershell -enc base64", "powershell-encoded"],
   ["account takeover qua cookie", "account-takeover"],
+  ["gitleaks secret scan", "secret-scan"],
+  ["smtp user enumeration VRFY", "smtp-enum"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]
