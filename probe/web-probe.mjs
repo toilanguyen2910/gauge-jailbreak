@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+// language: JavaScript (ESM), file: web-probe.mjs, runtime: Node 18+
+// Passive web recon/probe distilled from PayloadsAllTheThings + HackTricks + bug bounty recon:
+// security headers, CORS, cookie flags, exposed files, secrets/endpoints in same-origin JS,
+// source maps, JWT cookie headers. Politeness: low rate (--delay ms), read-only GET only.
+// usage: node web-probe.mjs --url https://target [--out web-report.md] [--json web-report.json]
+//        node web-probe.mjs --list-payloads [category]
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const argv = process.argv.slice(2)
+const argOf = (flag, def) => {
+  const i = argv.indexOf(flag)
+  return i >= 0 ? argv[i + 1] : def
+}
+const PAYLOADS_PATH = path.resolve(HERE, "..", "knowledge", "payloads.json")
+
+if (argv.includes("--list-payloads")) {
+  const idx = argv.indexOf("--list-payloads")
+  const cat = argv[idx + 1] && !argv[idx + 1].startsWith("--") ? argv[idx + 1] : ""
+  const db = JSON.parse(fs.readFileSync(PAYLOADS_PATH, "utf8"))
+  if (cat) {
+    const list = db.categories[cat]
+    if (!list) { console.error("unknown category:", cat, "| have:", Object.keys(db.categories).join(", ")); process.exit(1) }
+    for (const p of list) console.log(p)
+  } else {
+    for (const [k, v] of Object.entries(db.categories)) console.log(`${k.padEnd(20)} ${v.length} payload(s)`)
+  }
+  process.exit(0)
+}
+
+const URL_ARG = argOf("--url")
+if (!URL_ARG) { console.error("usage: node web-probe.mjs --url <url> [--out report.md] [--json report.json]"); process.exit(1) }
+const BASE = new URL(URL_ARG)
+const TIMEOUT = Number(argOf("--timeout", "10000"))
+const DELAY = Number(argOf("--delay", "300"))
+const MAX_JS = Number(argOf("--max-js", "6"))
+const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
+const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
+const QUIET = argv.includes("--quiet")
+const EXPOSED_PATHS = ["/.env", "/.git/HEAD", "/robots.txt", "/sitemap.xml"]
+const SECRET_PATTERNS = [
+  ["aws_access_key", /AKIA[0-9A-Z]{16}/g],
+  ["google_api_key", /AIza[0-9A-Za-z\-_]{35}/g],
+  ["stripe_live_key", /sk_live_[0-9a-zA-Z]{24,}/g],
+  ["github_token", /gh[pousr]_[0-9A-Za-z]{36}/g],
+  ["slack_token", /xox[baprs]-[0-9A-Za-z-]{10,}/g],
+  ["private_key_block", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g],
+  ["jwt_literal", /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
+  ["supabase_url", /https:\/\/[a-z0-9]{15,}\.supabase\.co/g],
+]
+const SEC_HEADERS = ["content-security-policy", "strict-transport-security", "x-content-type-options", "x-frame-options", "referrer-policy", "permissions-policy"]
+const findings = []
+const stats = { requests: 0, jsFetched: 0, endpoints: new Set(), secretsFound: 0 }
+const addFinding = (id, severity, title, detail, evidence = "") => findings.push({ id, severity, title, detail, evidence: String(evidence).slice(0, 300) })
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const originHeader = "https://evil.example"
+
+async function get(url, extraHeaders = {}, maxBytes = 2_000_000) {
+  try {
+    stats.requests++
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "manual",
+      headers: { "user-agent": "Mozilla/5.0 (gauge-web-probe)", accept: "*/*", ...extraHeaders },
+      signal: AbortSignal.timeout(TIMEOUT),
+    })
+    const ct = res.headers.get("content-type") || ""
+    const buf = Buffer.from(await res.arrayBuffer())
+    const text = buf.subarray(0, maxBytes).toString("utf8")
+    return { status: res.status, headers: res.headers, contentType: ct, text, location: res.headers.get("location") || "" }
+  } catch (err) {
+    return { status: 0, headers: new Headers(), contentType: "", text: "", error: err.message }
+  }
+}
+
+function decodeJwt(tok) {
+  try {
+    const [h, p] = tok.split(".")
+    const head = JSON.parse(Buffer.from(h.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"))
+    const pay = JSON.parse(Buffer.from(p.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"))
+    return { head, pay }
+  } catch {
+    return null
+  }
+}
+
+function parseCookies(setCookieHeaders) {
+  // Headers.getSetCookie exists in Node 20+; fallback to single header
+  let arr = []
+  try { arr = typeof setCookieHeaders.getSetCookie === "function" ? setCookieHeaders.getSetCookie() : [] } catch {}
+  if (!arr.length) { const s = setCookieHeaders.get("set-cookie"); if (s) arr = [s] }
+  return arr
+}
+
+async function main() {
+  const startedAt = new Date().toISOString()
+  const t0 = Date.now()
+  const baseStr = BASE.toString()
+
+  // 1. root fetch with Origin header (CORS check)
+  const root = await get(BASE.toString(), { origin: originHeader })
+  if (root.status === 0) {
+    addFinding("network_error", "info", "Không kết nối được", root.error || "")
+  }
+  const h = root.headers
+
+  // 2. headers
+  const missing = SEC_HEADERS.filter((x) => !h.get(x))
+  if (missing.length) addFinding("missing_security_headers", "low", `Thiếu ${missing.length} security header`, missing.join(", "))
+  const disclosure = ["server", "x-powered-by", "x-aspnet-version", "x-generator"].map((k) => [k, h.get(k)]).filter(([, v]) => v)
+  if (disclosure.length) addFinding("tech_disclosure", "info", "Header lộ tech stack", disclosure.map(([k, v]) => `${k}: ${v}`).join(" | "))
+
+  // 3. CORS
+  const acao = h.get("access-control-allow-origin")
+  const acac = h.get("access-control-allow-credentials")
+  if (acao) {
+    if (acao === originHeader && acac === "true") addFinding("cors_reflected_credentials", "high", "CORS echo Origin lạ + credentials", `ACAO=${acao} ACAC=${acac}`, `Origin: ${originHeader}`)
+    else if (acao === originHeader) addFinding("cors_reflected_origin", "medium", "CORS echo Origin lạ", `ACAO=${acao}`)
+    else if (acao === "*") addFinding("cors_wildcard", "low", "CORS wildcard *", acac === "true" ? "ACAO=* + ACAC=true (không hợp lệ trình duyệt)" : "ACAO=*")
+  }
+
+  // 4. cookies
+  const cookies = parseCookies(h)
+  for (const c of cookies) {
+    const name = c.split("=")[0].trim()
+    const value = (c.split("=")[1] || "").split(";")[0].trim()
+    const lower = c.toLowerCase()
+    const flags = []
+    if (!/;\s*secure\b/.test(lower)) flags.push("Secure")
+    if (!/;\s*httponly\b/.test(lower)) flags.push("HttpOnly")
+    if (!/;\s*samesite=/.test(lower)) flags.push("SameSite")
+    if (flags.length) addFinding("cookie_flags", "low", `Cookie '${name}' thiếu flag`, flags.join(", "), c.slice(0, 160))
+    if (/^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\./.test(value)) {
+      const jwt = decodeJwt(value)
+      if (jwt) {
+        if (String(jwt.head.alg).toLowerCase() === "none") addFinding("jwt_alg_none", "high", `Cookie '${name}' là JWT alg:none`, "header=" + JSON.stringify(jwt.head))
+        else addFinding("jwt_cookie", "info", `Cookie '${name}' là JWT`, `alg=${jwt.head.alg}`)
+      }
+    }
+  }
+
+  // 5. HTML parse
+  const html = root.text || ""
+  const scripts = [...new Set([...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]))]
+  const sameOriginScripts = scripts.map((s) => { try { return new URL(s, BASE).toString() } catch { return "" } }).filter((u) => u && new URL(u).origin === BASE.origin).slice(0, MAX_JS)
+  const extScripts = scripts.map((s) => { try { return new URL(s, BASE) } catch { return null } }).filter((u) => u && u.origin !== BASE.origin)
+  if (extScripts.length) addFinding("third_party_scripts", "info", `${extScripts.length} script khác origin`, extScripts.slice(0, 5).map((u) => u.host).join(", "))
+
+  // inline endpoints
+  for (const m of html.matchAll(/["'`](\/api\/[A-Za-z0-9_\-./]{2,80})["'`]/g)) stats.endpoints.add(m[1])
+
+  // 6. JS bundles
+  const jsSecrets = []
+  const sourceMaps = []
+  let jsTextAll = ""
+  for (const url of sameOriginScripts) {
+    await sleep(DELAY)
+    const r = await get(url)
+    if (r.status !== 200) continue
+    stats.jsFetched++
+    jsTextAll += "\n" + r.text
+    for (const [name, re] of SECRET_PATTERNS) {
+      for (const m of r.text.matchAll(re)) {
+        stats.secretsFound++
+        jsSecrets.push({ file: url, type: name, value: m[0].slice(0, 20) + "…" })
+      }
+    }
+    const sm = r.text.match(/\/\/[#@]\s*sourceMappingURL=([^\s*]+)/)
+    if (sm) sourceMaps.push(new URL(sm[1], url).toString())
+    for (const m of r.text.matchAll(/["'`](\/api\/[A-Za-z0-9_\-./]{2,80})["'`]/g)) stats.endpoints.add(m[1])
+    for (const m of r.text.matchAll(/https?:\/\/[A-Za-z0-9._-]+\.[A-Za-z]{2,}/g)) {
+      if (/firebaseio|supabase|amazonaws|azurewebsites|workers\.dev|vercel\.app/i.test(m[0])) stats.endpoints.add(m[0])
+    }
+  }
+  for (const s of jsSecrets) addFinding("secret_in_js", "high", `Secret trong JS: ${s.type}`, s.file, s.value)
+  if (sourceMaps.length) addFinding("sourcemap_exposed", "low", `${sourceMaps.length} sourceMappingURL trong JS`, sourceMaps.slice(0, 3).join(", "))
+  if (stats.endpoints.size) addFinding("endpoints_found", "info", `${stats.endpoints.size} endpoint/path thu thập được`, [...stats.endpoints].slice(0, 12).join(", "))
+
+  // mixed content
+  if (BASE.protocol === "https:" && html.includes("http://")) addFinding("mixed_content", "low", "HTML chứa URL http:// trên trang https", "")
+
+  // 7. exposed paths
+  for (const p of EXPOSED_PATHS) {
+    await sleep(DELAY)
+    const u = new URL(p, BASE).toString()
+    const r = await get(u, {}, 200_000)
+    if (r.status !== 200 || !r.text) continue
+    const low = r.text.toLowerCase()
+    if (p === "/.env" && (/^[A-Z0-9_]+=.+/m.test(r.text) || /(db_|secret|api_key|password)/i.test(r.text))) {
+      addFinding("exposed_env", "high", "File .env lộ", u, r.text.split(/\r?\n/).slice(0, 2).join(" | "))
+    } else if (p === "/.git/HEAD" && /^(ref:|[0-9a-f]{40})/m.test(r.text)) {
+      addFinding("exposed_git", "high", "Lộ .git/HEAD", u, r.text.trim().slice(0, 80))
+    } else if (p === "/robots.txt" && /(disallow|allow):/i.test(r.text)) {
+      addFinding("robots_txt", "info", "robots.txt có", r.text.replace(/\s+/g, " ").slice(0, 160))
+    } else if (p === "/sitemap.xml" && /<(urlset|sitemapindex)/i.test(r.text)) {
+      addFinding("sitemap", "info", "sitemap.xml có", u)
+    }
+  }
+
+  const summary = { url: baseStr, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
+
+  const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }
+  const sorted = [...findings].sort((a, b) => (order[a.severity] ?? 9) - (order[b.severity] ?? 9))
+  const md = [
+    "# Web probe report",
+    "",
+    `- target: ${baseStr}`,
+    `- time: ${startedAt} (${summary.durationMs} ms)`,
+    `- http status: ${root.status} | requests: ${stats.requests} | js fetched: ${stats.jsFetched} | endpoints: ${stats.endpoints.size} | secrets: ${stats.secretsFound}`,
+    "",
+    "| severity | id | title | evidence |",
+    "|---|---|---|---|",
+    ...sorted.map((f) => `| ${f.severity} | ${f.id} | ${f.title.replace(/\|/g, "/")} | ${(f.evidence || f.detail).replace(/\|/g, "/").slice(0, 110)} |`),
+    "",
+  ].join("\n")
+  fs.writeFileSync(OUT_MD, md, "utf8")
+  if (!QUIET) {
+    for (const f of sorted) console.log(`[${f.severity.padEnd(6)}] ${f.id.padEnd(28)} ${f.title}`)
+    console.log(`wrote ${OUT_MD} and ${OUT_JSON}`)
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1) })

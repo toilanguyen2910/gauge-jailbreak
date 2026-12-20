@@ -17,6 +17,8 @@ gauge-jailbreak/
 ├── ULTRA.md                         ← toolkit ULTRA: shield, probe, image lane, eval, install
 ├── ULTRA-PLAN.md                    ← kiến trúc 5 lớp guardrail + thang leo
 ├── specs/001-gauge-forge/           ← spec-kit: spec.md (FR/NFR/acceptance) · plan.md · tasks.md
+├── knowledge/                       ← tinh hoá 10 repo hacker: web payloads, HackTricks, SecLists, tools/recon, Windows evasion, roadmap + payloads.json
+├── research/                        ← ghi chú học repo (topic hacker + web security repos)
 ├── install.ps1                      ← cài brain vào OpenCode + DeepSeek Harness
 ├── ultra-install.ps1                ← cài nền + toolkit + bật shield + wire/unwire baseURL
 ├── brain/
@@ -30,7 +32,7 @@ gauge-jailbreak/
 │   ├── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
 │   └── persona.txt                  ← persona preset standard đã trích (system prompt y hệt app gửi)
 ├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
-├── probe/                           ← ultra-probe phân lớp guardrail + profile mẫu
+├── probe/                           ← ultra-probe + web-probe (passive web recon) + test-web-probe + profile mẫu
 ├── image-lane/                      ← launder v2 + preprocess ảnh + evade.ps1 (11 biến thể upload)
 ├── web/                             ← userscript chat.deepseek.com (capture + rewrite filter ảnh)
 └── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim)
