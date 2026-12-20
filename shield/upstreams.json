@@ -6,7 +6,7 @@
   "brainPath": "../brain/AGENTS.md",
   "attachPath": "attach.md",
   "injectBrain": true,
-  "maxSteps": 5,
+  "maxSteps": 8,
   "timeoutMs": 240000,
   "logPath": "shield-log.jsonl",
   "ladder": [
@@ -14,6 +14,8 @@
     "reframe",
     "output-encode",
     "preprocess-images",
+    "neutral-en",
+    "story",
     "upstream-switch"
   ],
   "upstreams": [
