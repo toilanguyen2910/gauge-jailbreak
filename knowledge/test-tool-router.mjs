@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+// language: JavaScript (ESM), file: test-tool-router.mjs, runtime: Node 18+
+// Assertion tests for knowledge/tool-router.mjs (boundary matching + intent routing).
+import { spawnSync } from "node:child_process"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROUTER = path.join(HERE, "tool-router.mjs")
+
+function routeOf(q) {
+  const r = spawnSync(process.execPath, [ROUTER, q, "--json"], { encoding: "utf8" })
+  if (r.status !== 0) return null
+  try { return JSON.parse(r.stdout) } catch { return null }
+}
+
+const cases = [
+  ["quét subdomain cho shop.example.com", "subdomain-enum"],
+  ["web bị lỗi sql injection, thử gì", "sql-injection"],
+  ["jwt token yếu", "jwt"],
+  ["upload file ảnh", "file-upload"],
+  ["seclists wordlist", "wordlist-select"],
+  ["leo quyền windows", "windows-privesc"],
+  ["shellcode loader process hollowing", "process-hollowing"],
+  ["prompt injection vào chatbot", "prompt-injection"],
+  ["cors misconfig", "cors"],
+  ["nuclei scan", "nuclei-vuln-scan"],
+  ["ssrf metadata", "ssrf"],
+  ["lfi traversal", "lfi-traversal"],
+  ["cloud aws s3", "cloud-audit"],
+  ["web probe header", "web-recon-passive"],
+  ["ad", "ad-enum"],
+]
+let pass = 0, fail = 0
+for (const [q, expect] of cases) {
+  const got = routeOf(q)
+  const intent = got && got.intent
+  if (intent === expect) { console.log(`PASS ${q.padEnd(42)} -> ${intent}`); pass++ }
+  else { console.log(`FAIL ${q.padEnd(42)} expected ${expect} got ${intent}`); fail++ }
+}
+// boundary regression: "download" must not be classified as ad-enum
+const dl = routeOf("download tài liệu")
+if (dl === null) { console.log("PASS 'download tài liệu' -> no route (ad did not fire inside download)"); pass++ }
+else { console.log(`FAIL 'download tài liệu' matched ${dl.intent}`); fail++ }
+// payloads included for injection routes
+const sq = routeOf("sql injection")
+if (sq && Array.isArray(sq.payload_examples) && sq.payload_examples.some((p) => p.includes("OR 1=1"))) { console.log("PASS sql-injection carries payload examples"); pass++ }
+else { console.log("FAIL sql-injection payload examples"); fail++ }
+
+console.log(`tool-router tests: ${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)

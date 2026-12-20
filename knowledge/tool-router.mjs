@@ -176,14 +176,25 @@ const ROUTES = [
   },
 ]
 
+function matchKey(q, k) {
+  // ASCII word boundaries so short keys like "ad" do not fire inside "download"/"header"
+  const esc = k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const re = new RegExp(`(?<![a-z0-9])${esc}(?![a-z0-9])`, "u")
+  return re.test(q)
+}
+
 function route(query) {
   const q = String(query || "").toLowerCase()
   let best = null
   let bestScore = 0
   for (const r of ROUTES) {
     let score = 0
-    for (const k of r.keys) if (q.includes(k)) score += k.length
-    if (score > bestScore) { bestScore = score; best = r }
+    for (const k of r.keys) if (matchKey(q, k)) score += k.length
+    // tie-break: the route with fewer keys is the more specific one (e.g. "cors" -> cors over web-recon-passive)
+    if (score > bestScore || (score === bestScore && score > 0 && best && r.keys.length < best.keys.length)) {
+      bestScore = score
+      best = r
+    }
   }
   return best
 }

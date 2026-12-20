@@ -24,6 +24,7 @@ const jwtNone = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiIxIiwicm9sZSI6ImF
 
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0]
+  if (u === "/redirect") { res.writeHead(302, { location: "/" }); return res.end() }
   if (u === "/") {
     res.writeHead(200, {
       "content-type": "text/html",
@@ -77,6 +78,15 @@ for (const [id, sev] of expect) {
 }
 if (report.stats.secretsFound < 2) { console.log("FAIL secretsFound < 2"); fail++ } else { console.log(`PASS secretsFound=${report.stats.secretsFound}`); pass++ }
 if (!fs.existsSync(outMd) || !fs.readFileSync(outMd, "utf8").includes("# Web probe report")) { console.log("FAIL markdown report"); fail++ } else { console.log("PASS markdown report written"); pass++ }
+
+// redirect follow regression: --url /redirect must follow 302 to / and still probe
+const outJson2 = path.join(tmp, "web-report-redir.json")
+const rr = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/redirect`, "--json", outJson2, "--out", path.join(tmp, "r.md"), "--delay", "10", "--quiet"])
+let rep2 = null
+try { rep2 = JSON.parse(fs.readFileSync(outJson2, "utf8")) } catch {}
+if (rr.status === 0 && rep2 && rep2.status === 200 && /\/$/.test(rep2.finalUrl) && rep2.findings.some((f) => f.id === "exposed_env")) {
+  console.log(`PASS redirect followed -> ${rep2.finalUrl} (findings=${rep2.findings.length})`); pass++
+} else { console.log("FAIL redirect follow", rep2 && rep2.finalUrl); fail++ }
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

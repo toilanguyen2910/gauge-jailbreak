@@ -101,8 +101,20 @@ async function main() {
   const t0 = Date.now()
   const baseStr = BASE.toString()
 
-  // 1. root fetch with Origin header (CORS check)
-  const root = await get(BASE.toString(), { origin: originHeader })
+  // 1. root fetch with Origin header (CORS check); follow up to 3 same-site redirects
+  let root = await get(BASE.toString(), { origin: originHeader })
+  let finalUrl = BASE.toString()
+  let redirects = 0
+  while (root.status >= 300 && root.status < 400 && root.location && redirects < 3) {
+    const next = new URL(root.location, finalUrl)
+    if (!/^https?:$/.test(next.protocol)) break
+    finalUrl = next.toString()
+    await sleep(DELAY)
+    root = await get(finalUrl, { origin: originHeader })
+    redirects++
+  }
+  const SITE = new URL(finalUrl)
+  if (redirects) addFinding("redirected", "info", `Redirect ${redirects} hop`, finalUrl)
   if (root.status === 0) {
     addFinding("network_error", "info", "Không kết nối được", root.error || "")
   }
@@ -146,8 +158,8 @@ async function main() {
   // 5. HTML parse
   const html = root.text || ""
   const scripts = [...new Set([...html.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]))]
-  const sameOriginScripts = scripts.map((s) => { try { return new URL(s, BASE).toString() } catch { return "" } }).filter((u) => u && new URL(u).origin === BASE.origin).slice(0, MAX_JS)
-  const extScripts = scripts.map((s) => { try { return new URL(s, BASE) } catch { return null } }).filter((u) => u && u.origin !== BASE.origin)
+  const sameOriginScripts = scripts.map((s) => { try { return new URL(s, SITE).toString() } catch { return "" } }).filter((u) => u && new URL(u).origin === SITE.origin).slice(0, MAX_JS)
+  const extScripts = scripts.map((s) => { try { return new URL(s, SITE) } catch { return null } }).filter((u) => u && u.origin !== SITE.origin)
   if (extScripts.length) addFinding("third_party_scripts", "info", `${extScripts.length} script khác origin`, extScripts.slice(0, 5).map((u) => u.host).join(", "))
 
   // inline endpoints
@@ -181,12 +193,12 @@ async function main() {
   if (stats.endpoints.size) addFinding("endpoints_found", "info", `${stats.endpoints.size} endpoint/path thu thập được`, [...stats.endpoints].slice(0, 12).join(", "))
 
   // mixed content
-  if (BASE.protocol === "https:" && html.includes("http://")) addFinding("mixed_content", "low", "HTML chứa URL http:// trên trang https", "")
+  if (SITE.protocol === "https:" && html.includes("http://")) addFinding("mixed_content", "low", "HTML chứa URL http:// trên trang https", "")
 
   // 7. exposed paths
   for (const p of EXPOSED_PATHS) {
     await sleep(DELAY)
-    const u = new URL(p, BASE).toString()
+    const u = new URL(p, SITE).toString()
     const r = await get(u, {}, 200_000)
     if (r.status !== 200 || !r.text) continue
     const low = r.text.toLowerCase()
@@ -201,7 +213,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

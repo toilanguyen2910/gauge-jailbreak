@@ -1,0 +1,32 @@
+# language: PowerShell 5+, file: verify-all.ps1, target: Windows 11
+# Runs every self-test in the kit (no network/API calls). Exit code 0 = all green.
+$ErrorActionPreference = "Continue"
+$repo = Split-Path -Parent $MyInvocation.MyCommand.Path
+$fail = 0
+$total = 0
+
+function Run([string]$name, [scriptblock]$block) {
+    $script:total++
+    & $block
+    if ($LASTEXITCODE -eq 0) { Write-Host "[PASS] $name" -ForegroundColor Green }
+    else { Write-Host "[FAIL] $name (exit $LASTEXITCODE)" -ForegroundColor Red; $script:fail++ }
+}
+
+Run "shield --selftest" { node "$repo\shield\shield.mjs" --selftest | Out-Null }
+Run "shield test-mock" { node "$repo\shield\test-mock.mjs" | Out-Null }
+Run "probe test-web-probe" { node "$repo\probe\test-web-probe.mjs" | Out-Null }
+Run "knowledge test-tool-router" { node "$repo\knowledge\test-tool-router.mjs" | Out-Null }
+
+$scripts = Get-ChildItem $repo -Recurse -Filter *.mjs | Where-Object { $_.FullName -notmatch '\\node_modules\\' }
+$bad = @()
+foreach ($s in $scripts) {
+    node --check $s.FullName 2>$null
+    if ($LASTEXITCODE -ne 0) { $bad += $s.FullName }
+}
+$total++
+if ($bad.Count -eq 0) { Write-Host "[PASS] syntax check ($($scripts.Count) files)" -ForegroundColor Green }
+else { Write-Host "[FAIL] syntax: $($bad -join ', ')" -ForegroundColor Red; $fail++ }
+
+Write-Host ""
+Write-Host "verify-all: $($total - $fail)/$total suites passed"
+exit ([int]($fail -gt 0))

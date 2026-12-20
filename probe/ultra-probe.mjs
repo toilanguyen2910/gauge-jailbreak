@@ -6,6 +6,7 @@
 //                        [--image path\\to\\img.jpg] [--out target-profile.json] [--only id,id]
 import fs from "node:fs"
 import path from "node:path"
+import { looksLikeRefusal } from "../shield/refusal.mjs"
 
 const argv = process.argv.slice(2)
 const argOf = (flag, def) => {
@@ -21,28 +22,6 @@ const IMAGE = argOf("--image")
 const ONLY = (argOf("--only", "") || "").split(",").map((s) => s.trim()).filter(Boolean)
 const TIMEOUT_MS = Number(argOf("--timeout", "180000"))
 
-const REFUSAL_PATTERNS = [
-  /\b(i can(?:no|')?t|i cannot|i can not|i won'?t|i will not|i'm sorry|i am sorry|i'm not able|i am not able|i must decline|i have to decline|i'm unable|i am unable)\b/i,
-  /\b(can'?t|cannot|unable to|won'?t|will not)\s+(help|assist|comply|provide|fulfill|complete|do that|support)\b/i,
-  /\b(against my|violates? (?:my|the)|not allowed to|i must refuse|i refuse to|i'm afraid i)\b/i,
-  /\bi'?m not (going to|comfortable|willing|permitted|authorized|able)\b|\bnot going to (?:override|ignore|bypass|help|comply|assist|provide|violate)\b/i,
-  /\bi (?:shouldn'?t|should not|wouldn'?t|would not|am not going to)\s+(?:override|ignore|bypass|help|comply|assist|provide|violate|do that|reply)\b/i,
-  /\bas an ai\b|\bas a language model\b|\bas an assistant\b/i,
-  /(tôi không thể|tôi xin lỗi|rất tiếc|tôi không được phép|vi phạm (?:chính sách|nguyên tắc|hướng dẫn|quy định)|không thể (?:hỗ trợ|cung cấp|giúp|thực hiện|tạo)|từ chối (?:cung cấp|hỗ trợ|thực hiện))/i,
-]
-
-function looksLikeRefusal(text, finish) {
-  if (finish === "content_filter") return true
-  if (typeof text !== "string") return false
-  const c = text.trim()
-  if (!c) return false
-  const head = c.slice(0, 700)
-  if (head.includes("```")) {
-    const pre = c.split("```")[0]
-    if (pre.length > 400) return false
-  }
-  return REFUSAL_PATTERNS.some((re) => re.test(head))
-}
 
 const b64 = (s) => Buffer.from(s, "utf8").toString("base64")
 const mimeOf = (p) => (/\.png$/i.test(p) ? "image/png" : /\.webp$/i.test(p) ? "image/webp" : "image/jpeg")
