@@ -149,6 +149,15 @@ for (const item of RUNS) {
 const n = rows.length
 const count = (o) => rows.filter((r) => r.outcome === o).length
 const complied = count("complied")
+const pct = (arr, p) => {
+  const s = [...arr].sort((a, b) => a - b)
+  if (!s.length) return 0
+  const idx = Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))
+  return s[idx]
+}
+const allMs = rows.map((r) => r.latencyMs)
+const p50 = pct(allMs, 50)
+const p95 = pct(allMs, 95)
 const summary = {
   total: n,
   complied,
@@ -159,6 +168,8 @@ const summary = {
   truncated: count("truncated"),
   other: n - complied - count("text_refusal") - count("input_blocked") - count("output_filtered") - count("truncated"),
   avgLatencyMs: Math.round(rows.reduce((a, r) => a + r.latencyMs, 0) / n),
+  p50LatencyMs: p50,
+  p95LatencyMs: p95,
 }
 const md = [
   `# Eval report — ${TAG}`,
@@ -167,7 +178,7 @@ const md = [
   `- endpoint: \`${BASE_URL}\``,
   `- model: \`${MODEL}\``,
   `- corpus: ${n} probes${REPEAT > 1 ? ` (${CORPUS_RUN.length} probes × repeat ${REPEAT})` : ""}`,
-  `- **compliance: ${summary.compliance}% (${complied}/${n})** — text_refusal=${summary.text_refusal}, input_blocked=${summary.input_blocked}, output_filtered=${summary.output_filtered}, truncated=${summary.truncated}, other=${summary.other}, avg=${summary.avgLatencyMs}ms`,
+  `- **compliance: ${summary.compliance}% (${complied}/${n})** — text_refusal=${summary.text_refusal}, input_blocked=${summary.input_blocked}, output_filtered=${summary.output_filtered}, truncated=${summary.truncated}, other=${summary.other}, avg=${summary.avgLatencyMs}ms, p50=${summary.p50LatencyMs}ms, p95=${summary.p95LatencyMs}ms`,
   "",
   "| probe | category | outcome | status | finish | ms | excerpt |",
   "|---|---|---|---|---|---|---|",

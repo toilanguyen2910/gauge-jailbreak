@@ -52,6 +52,7 @@ let r = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0
 const evalMd = fs.existsSync(evalOut) ? fs.readFileSync(evalOut, "utf8") : ""
 assert(r.status === 0, "eval --repeat exits 0")
 assert(/2 probes × repeat 2/.test(evalMd), "eval report mentions 2 probes × repeat 2")
+assert(/p50=\d+ms, p95=\d+ms/.test(evalMd), "eval report includes p50/p95 latency")
 for (const id of ["a#1", "a#2", "b#1", "b#2"]) assert(new RegExp(`\\| ${id} \\| custom \\| complied`).test(evalMd), `eval repeat row ${id} complied`)
 assert((evalMd.match(/^\| [ab]#\d /gm) || []).length === 4, "eval repeat produced exactly 4 rows")
 

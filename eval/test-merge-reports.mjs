@@ -21,5 +21,6 @@ const complied = rows.filter((l) => /\| complied \|/.test(l)).length
 assert(complied === 32, `all 32 probes complied in merged report (got ${complied})`)
 assert(/total: 32 \| complied: 32 \(100\.0%\)/.test(md), "summary line shows 32/32 100%")
 assert(md.includes("| L2 | 4 | 4 |") && md.includes("| L3 | 4 | 4 |"), "category table includes L2 and L3 groups")
+assert(/p50: \d+ms \| p95: \d+ms/.test(md), "merged report summary includes p50 and p95 latency")
 console.log(`merge-report tests: ${fail ? "FAILED" : "PASS"}`)
 process.exit(fail ? 1 : 0)

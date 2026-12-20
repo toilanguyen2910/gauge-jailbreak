@@ -52,6 +52,8 @@ const cases = [
   ["request smuggling CL.TE", "request-smuggling"],
   ["oauth redirect_uri", "oauth-misconfig"],
   ["websocket cross-site", "websocket"],
+  ["SAML XSW", "saml"],
+  ["swagger openapi", "openapi-docs"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

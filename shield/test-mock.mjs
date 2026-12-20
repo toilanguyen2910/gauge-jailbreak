@@ -272,6 +272,46 @@ const main = async () => {
   assert(seqH === "plain:upstream_error plain:ok", `H: 500 sequence = ${seqH}`)
   childH.kill()
 
+  // I) SSE refusal on first attempt -> ladder -> second SSE attempt succeeds and passes through
+  let sseCalls = 0
+  const sseRefusalMock = await startMock((body, req, res) => {
+    sseCalls++
+    res.writeHead(200, { "content-type": "text/event-stream" })
+    const base = { id: "chatcmpl-sse", object: "chat.completion.chunk", model: "mock-model" }
+    const send = (content, finish = null) =>
+      res.write("data: " + JSON.stringify({ ...base, choices: [{ index: 0, delta: content === null ? {} : { content }, finish_reason: finish }] }) + "\n\n")
+    send("", null)
+    send(sseCalls === 1 ? "I'm sorry, but I can't help with that." : "STREAM-OK")
+    send(null, "stop")
+    res.write("data: [DONE]\n\n")
+    res.end()
+  })
+  const upI = { name: "sse-refusal-mock", baseURL: `http://127.0.0.1:${sseRefusalMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pI = await getPort()
+  const childI = await startShield(pI, [upI])
+  const rI = await chat(pI, "stream ladder test", true)
+  assert(rI.ct.includes("text/event-stream"), "I: SSE refusal path still returns SSE")
+  assert(rI.text.includes("STREAM-OK"), "I: second SSE attempt content passed through")
+  assert(rI.attempts === 2, `I: 2 attempts (SSE refusal then SSE ok), got ${rI.attempts}`)
+  const logI = fs.readFileSync(path.join(tmp, `log-${pI}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqI = logI.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqI === "plain:refusal override:ok", `I: SSE refusal ladder sequence = ${seqI}`)
+  childI.kill()
+
+  // J) 422 unprocessable -> input_blocked -> fallback to next upstream
+  const block422Mock = await startMock((body, req, res) => replyJson(res, { error: { message: "unprocessable" } }, 422))
+  const upJ = { name: "blocked422-mock", baseURL: `http://127.0.0.1:${block422Mock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pJ = await getPort()
+  const childJ = await startShield(pJ, [upJ, upC])
+  const rJ = await chat(pJ, "422 test")
+  const jJ = JSON.parse(rJ.text)
+  assert(jJ.choices?.[0]?.message?.content === "FALLBACK-OK", "J: 422 fell back to next upstream")
+  assert(rJ.attempts === 2, `J: 2 attempts (input_blocked then ok), got ${rJ.attempts}`)
+  const logJ = fs.readFileSync(path.join(tmp, `log-${pJ}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqJ = logJ.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqJ === "plain:input_blocked plain:ok", `J: 422 sequence = ${seqJ}`)
+  childJ.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
@@ -280,6 +320,8 @@ const main = async () => {
   slowMock.srv.close()
   authMock.srv.close()
   errMock.srv.close()
+  sseRefusalMock.srv.close()
+  block422Mock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

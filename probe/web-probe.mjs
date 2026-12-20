@@ -44,6 +44,9 @@ const ACTIVE = argv.includes("--active")
 const SLOW = argv.includes("--slow")
 const HEADER_OUT = argOf("--header-out", "")
 const USER_AGENT = argOf("--user-agent", "Mozilla/5.0 (gauge-web-probe)")
+const MAX_REDIRECTS = Math.max(0, Number(argOf("--max-redirects", "3")) || 0)
+const INSECURE = argv.includes("--insecure")
+if (INSECURE) process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
 let delayMs = Math.max(0, DELAY || 0)
 const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .split(",")
@@ -167,7 +170,7 @@ async function main() {
   let root = await get(BASE.toString(), { origin: originHeader })
   let finalUrl = BASE.toString()
   let redirects = 0
-  while (root.status >= 300 && root.status < 400 && root.location && redirects < 3) {
+  while (root.status >= 300 && root.status < 400 && root.location && redirects < MAX_REDIRECTS) {
     const next = new URL(root.location, finalUrl)
     if (!/^https?:$/.test(next.protocol)) break
     finalUrl = next.toString()
@@ -346,7 +349,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, userAgent: USER_AGENT, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

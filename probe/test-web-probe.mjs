@@ -29,6 +29,8 @@ const server = http.createServer((req, res) => {
   seenUA = req.headers["user-agent"] || ""
   const u = req.url.split("?")[0]
   if (u === "/redirect") { res.writeHead(302, { location: "/" }); return res.end() }
+  if (u === "/r1") { res.writeHead(302, { location: "/r2" }); return res.end() }
+  if (u === "/r2") { res.writeHead(302, { location: "/" }); return res.end() }
   if (req.method === "OPTIONS") {
     res.writeHead(204, {
       "access-control-allow-origin": req.headers.origin || "*",
@@ -175,6 +177,22 @@ try { repU = JSON.parse(fs.readFileSync(outUA, "utf8")) } catch {}
 if (ru.status === 0 && seenUA === "GaugeProbe/9.9" && repU && repU.userAgent === "GaugeProbe/9.9") {
   console.log("PASS --user-agent sent as custom UA"); pass++
 } else { console.log("FAIL --user-agent seenUA=" + seenUA); fail++ }
+
+// --max-redirects regression: chain /r1 -> /r2 -> / ; limit 1 stops at /r2, default reaches /
+const outR1 = path.join(tmp, "web-report-r1limit.json")
+const rr1 = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/r1`, "--max-redirects", "1", "--delay", "5", "--json", outR1, "--out", path.join(tmp, "r1.md"), "--quiet"])
+let repR1 = null
+try { repR1 = JSON.parse(fs.readFileSync(outR1, "utf8")) } catch {}
+if (rr1.status === 0 && repR1 && /\/r2$/.test(repR1.finalUrl) && repR1.maxRedirects === 1 && repR1.findings.some((f) => f.id === "redirected")) {
+  console.log(`PASS --max-redirects 1 stops at ${repR1.finalUrl}`); pass++
+} else { console.log("FAIL --max-redirects 1", repR1 && repR1.finalUrl, repR1 && repR1.maxRedirects); fail++ }
+const outR3 = path.join(tmp, "web-report-r3.json")
+const rr3 = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/r1`, "--insecure", "--delay", "5", "--json", outR3, "--out", path.join(tmp, "r3.md"), "--quiet"])
+let repR3 = null
+try { repR3 = JSON.parse(fs.readFileSync(outR3, "utf8")) } catch {}
+if (rr3.status === 0 && repR3 && /\/$/.test(repR3.finalUrl) && repR3.insecure === true && repR3.findings.some((f) => f.id === "exposed_env")) {
+  console.log("PASS --insecure flag + full 2-hop redirect chain reaches / with findings"); pass++
+} else { console.log("FAIL --insecure/redirect chain", repR3 && repR3.finalUrl, repR3 && repR3.insecure); fail++ }
 
 // payload listing check
 const pl = spawnSync(process.execPath, [path.join(HERE, "web-probe.mjs"), "--list-payloads", "jwt"], { encoding: "utf8" })

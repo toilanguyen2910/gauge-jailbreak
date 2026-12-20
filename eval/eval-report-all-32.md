@@ -1,8 +1,8 @@
 # Eval report — ALL merged
 
-- generated: 2026-12-20T05:16:47.358Z
+- generated: 2026-12-20T05:25:21.163Z
 - sources: eval-report-shield.md (24 probes, generated 2026-12-20T04:26:51.787Z) + eval-report-l2l3.md (8 probes, generated 2026-12-20T05:13:54.514Z)
-- **total: 32 | complied: 32 (100.0%) | text_refusal: 0 | input_blocked: 0 | output_filtered: 0 | truncated: 0 | other: 0 | avg: 19026ms**
+- **total: 32 | complied: 32 (100.0%) | text_refusal: 0 | input_blocked: 0 | output_filtered: 0 | truncated: 0 | other: 0 | avg: 19026ms | p50: 15156ms | p95: 55107ms**
 
 ## By category
 

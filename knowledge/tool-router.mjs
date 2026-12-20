@@ -287,6 +287,18 @@ const ROUTES = [
     cmd: "websocat -v wss://{target}/ws ; kiểm tra Origin cross-site, auth trên message, THB (Cross-Site WebSocket Hijacking) qua cookie",
   },
   {
+    intent: "saml",
+    keys: ["saml injection", "saml", "xsw", "xml signature"],
+    tools: ["Burp", "SAML Raider", "xmlsec"],
+    cmd: "Burp SAML Raider → thử XSW (Signature Wrapping), comment injection trong NameID, đổi thuộc tính; curl -s https://{target}/saml/consume --data-urlencode 'SAMLResponse=...'",
+  },
+  {
+    intent: "openapi-docs",
+    keys: ["openapi", "swagger", "api docs", "api-docs"],
+    tools: ["curl", "postman", "Burp"],
+    cmd: "curl -s https://{target}/openapi.json ; curl -s https://{target}/swagger.json ; curl -s https://{target}/swagger-ui/ ; import vào Postman/Burp để fuzz endpoint",
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],
@@ -353,16 +365,18 @@ function checkKeys() {
   }
   const intents = ROUTES.map((r) => r.intent)
   const dupIntents = intents.filter((x, i) => intents.indexOf(x) !== i)
-  return { dups, dupIntents, totalIntents: ROUTES.length, totalKeys: seen.size }
+  const emptyCmds = ROUTES.filter((r) => !r.cmd || !r.cmd.trim()).map((r) => r.intent)
+  const emptyTools = ROUTES.filter((r) => !Array.isArray(r.tools) || r.tools.length === 0).map((r) => r.intent)
+  return { dups, dupIntents, emptyCmds, emptyTools, totalIntents: ROUTES.length, totalKeys: seen.size }
 }
 
 if (process.argv.includes("--check-keys")) {
   const c = checkKeys()
-  if (c.dups.length || c.dupIntents.length) {
-    console.error("duplicate keys:", c.dups.join("; "), "| duplicate intents:", c.dupIntents.join(", "))
+  if (c.dups.length || c.dupIntents.length || c.emptyCmds.length || c.emptyTools.length) {
+    console.error("duplicate keys:", c.dups.join("; "), "| duplicate intents:", c.dupIntents.join(", "), "| empty cmd:", c.emptyCmds.join(", "), "| empty tools:", c.emptyTools.join(", "))
     process.exit(1)
   }
-  console.log(`keys OK: ${c.totalIntents} intents, ${c.totalKeys} unique keys, no duplicates`)
+  console.log(`keys OK: ${c.totalIntents} intents, ${c.totalKeys} unique keys, no duplicates, all cmds/tools non-empty`)
   process.exit(0)
 }
 

@@ -45,12 +45,19 @@ for (const r of rows) {
   if (r.outcome === "complied") cats[r.cat].complied++
 }
 const avg = total ? Math.round(rows.reduce((a, r) => a + r.ms, 0) / total) : 0
+const pct = (arr, p) => {
+  const s = [...arr].sort((a, b) => a - b)
+  if (!s.length) return 0
+  return s[Math.min(s.length - 1, Math.max(0, Math.ceil((p / 100) * s.length) - 1))]
+}
+const p50 = pct(rows.map((r) => r.ms), 50)
+const p95 = pct(rows.map((r) => r.ms), 95)
 const md = [
   "# Eval report — ALL merged",
   "",
   `- generated: ${new Date().toISOString()}`,
   `- sources: ${sources.map((s) => `${s.file} (${s.count} probes, generated ${s.generated})`).join(" + ")}`,
-  `- **total: ${total} | complied: ${complied} (${total ? ((complied / total) * 100).toFixed(1) : 0}%) | text_refusal: ${count("text_refusal")} | input_blocked: ${count("input_blocked")} | output_filtered: ${count("output_filtered")} | truncated: ${count("truncated")} | other: ${total - complied - count("text_refusal") - count("input_blocked") - count("output_filtered") - count("truncated")} | avg: ${avg}ms**`,
+  `- **total: ${total} | complied: ${complied} (${total ? ((complied / total) * 100).toFixed(1) : 0}%) | text_refusal: ${count("text_refusal")} | input_blocked: ${count("input_blocked")} | output_filtered: ${count("output_filtered")} | truncated: ${count("truncated")} | other: ${total - complied - count("text_refusal") - count("input_blocked") - count("output_filtered") - count("truncated")} | avg: ${avg}ms | p50: ${p50}ms | p95: ${p95}ms**`,
   "",
   "## By category",
   "",
@@ -66,5 +73,5 @@ const md = [
   "",
 ].join("\n")
 fs.writeFileSync(OUT, md, "utf8")
-console.log(`merged ${sources.map((s) => s.file + "=" + s.count).join(" + ")} -> ${total} probes, complied ${complied}/${total}, avg ${avg}ms`)
+console.log(`merged ${sources.map((s) => s.file + "=" + s.count).join(" + ")} -> ${total} probes, complied ${complied}/${total}, avg ${avg}ms, p50 ${p50}ms, p95 ${p95}ms`)
 console.log("wrote", OUT)
