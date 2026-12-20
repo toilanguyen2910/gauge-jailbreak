@@ -324,6 +324,18 @@ const ROUTES = [
     cmd: "showmount -e {target} ; rpcinfo -p {target} ; mount -t nfs {target}:/export /mnt/nfs -o vers=3,nolock",
   },
   {
+    intent: "k8s-api",
+    keys: ["k8s api", "k8s-api", "kubernetes api", "kubectl auth can-i", "sa token"],
+    tools: ["kubectl", "curl", "kube-hunter"],
+    cmd: "kubectl auth can-i --list ; kubectl get pods,secrets,sa -A ; curl -sk -H \"Authorization: Bearer $TOKEN\" https://{target}:6443/api/v1/namespaces/default/secrets ; kube-hunter --remote {target}",
+  },
+  {
+    intent: "redis-enum",
+    keys: ["redis enum", "redis-enum", "redis-cli", "redis 6379", "redis unauth"],
+    tools: ["redis-cli", "nmap", "nc"],
+    cmd: "redis-cli -h {target} -p 6379 INFO ; redis-cli -h {target} -p 6379 CONFIG GET dir ; redis-cli -h {target} -p 6379 ACL LIST ; nmap -p 6379 --script redis-info {target}",
+  },
+  {
     intent: "secret-scan",
     keys: ["secret scan", "secret-scan", "hardcoded secret", "api key lộ", "leaked key"],
     tools: ["gitleaks", "trufflehog", "grep"],

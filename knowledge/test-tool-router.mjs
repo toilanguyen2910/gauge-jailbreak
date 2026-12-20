@@ -75,6 +75,8 @@ const cases = [
   ["smtp user enumeration VRFY", "smtp-enum"],
   ["snmpwalk public enum", "snmp-enum"],
   ["showmount nfs export", "nfs-enum"],
+  ["kubectl auth can-i k8s api", "k8s-api"],
+  ["redis-cli INFO 6379", "redis-enum"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

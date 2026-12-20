@@ -42,6 +42,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`21-checklist-recon-external.md`](21-checklist-recon-external.md) — checklist recon external/ASM: subdomain passive/active, httpx/screenshot, cloud buckets, URL/JS, GitHub dorks, pipeline, checklist trước khai thác, prompt mẫu.
 - [`22-cheatsheet-sqlmap.md`](22-cheatsheet-sqlmap.md) — sqlmap: quy trình chuẩn từ Burp request, kỹ thuật/tốc độ, tamper WAF, file read/write/os-shell, bảng lỗi, phòng thủ, prompt mẫu.
 - [`23-cheatsheet-xss.md`](23-cheatsheet-xss.md) — XSS: context & payload, filter/WAF/CSP bypass, DOM sources/sinks, blind/stored, tools/labs, phòng thủ, prompt mẫu.
+- [`24-cheatsheet-ssrf.md`](24-cheatsheet-ssrf.md) — SSRF: dấu hiệu & điểm chèn, bypass IP/filter, cloud metadata AWS/GCP/Azure, gopher/dict, blind SSRF & DNS rebinding, tools/labs, phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm
