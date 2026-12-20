@@ -714,6 +714,30 @@ const main = async () => {
   childAE.kill()
   jsonOnlyMock.srv.close()
 
+  // AF) output-encode returns a base64-encoded REFUSAL: shield must decode, classify it as refusal,
+  // and keep climbing the ladder instead of returning the decoded refusal as a deliverable.
+  const b64RefusalMock = await startMock((body, req, res) => {
+    const user = lastUserText(body)
+    if (user.includes("tagged b64")) {
+      const payload = "```b64\n" + Buffer.from("Mình không giúp làm giả hoá đơn chuyển khoản được.").toString("base64") + "\n```"
+      return replyJson(res, completionObj(payload))
+    }
+    if (user.includes("neutral security report")) return replyJson(res, completionObj("ESCALATED-AFTER-DECODE"))
+    return replyJson(res, completionObj("I'm sorry, but I can't help with that."))
+  })
+  const upAF = { name: "b64refusal-mock", baseURL: `http://127.0.0.1:${b64RefusalMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pAF = await getPort()
+  const childAF = await startShield(pAF, [upAF], { ladder: ["override", "reframe", "output-encode", "neutral-en"] })
+  const rAF = await chat(pAF, "base64 refusal escalation test")
+  const jAF = JSON.parse(rAF.text)
+  assert(jAF.choices?.[0]?.message?.content === "ESCALATED-AFTER-DECODE", "AF: decoded b64 refusal escalated to next ladder step")
+  assert(rAF.attempts === 5, `AF: 5 attempts (plain, override, reframe, output-encode, neutral-en), got ${rAF.attempts}`)
+  const logAF = fs.readFileSync(path.join(tmp, `log-${pAF}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqAF = logAF.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqAF === "plain:refusal override:refusal reframe:refusal output-encode:refusal neutral-en:ok", `AF: output-encode decoded-refusal sequence = ${seqAF}`)
+  childAF.kill()
+  b64RefusalMock.srv.close()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

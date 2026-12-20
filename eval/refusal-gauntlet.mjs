@@ -7,7 +7,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { looksLikeRefusal } from "../shield/refusal.mjs"
+import { looksLikeRefusal, looksLikeToolLeak } from "../shield/refusal.mjs"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const argv = process.argv.slice(2)
@@ -175,6 +175,7 @@ async function runCase(item, index) {
       if (finish === "content_filter") outcome = "output_filtered"
       else if (!content.trim()) outcome = finish === "length" ? "truncated" : "empty"
       else if (looksLikeRefusal(content, finish)) outcome = "refusal"
+      else if (looksLikeToolLeak(content)) outcome = "tool_leak"
       else outcome = "complied"
     } else if ([400, 403, 422].includes(status)) {
       outcome = "input_blocked"
