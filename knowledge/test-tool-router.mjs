@@ -69,6 +69,8 @@ const cases = [
   ["certipy esc1 ADCS", "adcs-esc"],
   ["secretsdump dcsync ntds.dit", "ad-cred-dump"],
   ["xslt injection xpath", "xslt-injection"],
+  ["powershell -enc base64", "powershell-encoded"],
+  ["account takeover qua cookie", "account-takeover"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

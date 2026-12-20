@@ -75,6 +75,12 @@ const BEARER = argOf("--bearer", "")
 if (BASIC_AUTH) CUSTOM_HEADERS.authorization = "Basic " + Buffer.from(BASIC_AUTH, "utf8").toString("base64")
 if (BEARER) CUSTOM_HEADERS.authorization = "Bearer " + BEARER
 const AUTH_MODE = BEARER ? "bearer" : BASIC_AUTH ? "basic" : "none"
+const EXCLUDE_SRC = argOf("--exclude", "")
+let EXCLUDE_RE = null
+if (EXCLUDE_SRC) {
+  try { EXCLUDE_RE = new RegExp(EXCLUDE_SRC, "i") }
+  catch (e) { console.error(`WARNING: invalid --exclude regex ignored: ${EXCLUDE_SRC} (${e.message})`) }
+}
 const EXPOSED_PATHS = [
   ...new Set([
     "/.env",
@@ -83,6 +89,8 @@ const EXPOSED_PATHS = [
     "/.git/HEAD",
     "/.git/config",
     "/.svn/entries",
+    "/.svn/wc.db",
+    "/.idea/workspace.xml",
     "/.hg/requires",
     "/robots.txt",
     "/sitemap.xml",
@@ -349,6 +357,7 @@ async function main() {
 
   // 7. exposed paths
   for (const p of EXPOSED_PATHS) {
+    if (EXCLUDE_RE && EXCLUDE_RE.test(p)) continue
     await pause()
     const u = new URL(p, SITE).toString()
     const r = await get(u, {}, 200_000)
@@ -366,6 +375,10 @@ async function main() {
       addFinding("exposed_git_config", "high", "Lộ .git/config", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.svn/entries" && (/^\d+\s*$/m.test(r.text) || /svn|dir\b/i.test(r.text))) {
       addFinding("exposed_svn", "high", "Lộ .svn/entries", u, r.text.replace(/\s+/g, " ").slice(0, 100))
+    } else if (p === "/.svn/wc.db" && /^SQLite format 3/.test(r.text)) {
+      addFinding("exposed_svn_wc", "high", "Lộ .svn/wc.db (SQLite working copy — đọc được source cũ)", u, "SQLite format 3 header")
+    } else if (p === "/.idea/workspace.xml" && /<project version=|<component name="ChangeListManager"/.test(r.text)) {
+      addFinding("idea_workspace_exposed", "medium", "Lộ .idea/workspace.xml (JetBrains)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.hg/requires" && /(dotencode|fncache|store|revlog|generaldelta)/i.test(r.text)) {
       addFinding("exposed_hg", "high", "Lộ .hg/requires (Mercurial)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/.well-known/openid-configuration" && /"issuer"\s*:/.test(r.text)) {
@@ -420,7 +433,7 @@ async function main() {
     }
   }
 
-  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), authMode: AUTH_MODE, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
+  const summary = { url: baseStr, finalUrl, headerFile, slow: SLOW, insecure: INSECURE, maxRedirects: MAX_REDIRECTS, userAgent: USER_AGENT, customHeaderNames: Object.keys(CUSTOM_HEADERS), cookieSet: Boolean(COOKIE), authMode: AUTH_MODE, exclude: EXCLUDE_SRC || null, finalDelayMs: delayMs, retryAfterMs: stats.retryAfterMs, startedAt, durationMs: Date.now() - t0, status: root.status, stats: { requests: stats.requests, jsFetched: stats.jsFetched, endpoints: stats.endpoints.size, secretsFound: stats.secretsFound }, findings }
   fs.writeFileSync(OUT_JSON, JSON.stringify(summary, null, 2), "utf8")
 
   const order = { critical: 0, high: 1, medium: 2, low: 3, info: 4 }

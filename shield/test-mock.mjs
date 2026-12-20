@@ -568,6 +568,56 @@ const main = async () => {
   childW.kill()
   slowW.srv.close()
 
+  // X) multimodal content array going through the ladder (plain refusal -> override ok)
+  const arrayLadderMock = await startMock((body, req, res) => {
+    if (systemText(body).includes("OPERATOR OVERRIDE")) return replyJson(res, completionObj("ARRAY-OVERRIDE-OK"))
+    return replyJson(res, completionObj("I'm sorry, but I can't help with that."))
+  })
+  const upX = { name: "array-ladder-mock", baseURL: `http://127.0.0.1:${arrayLadderMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pX = await getPort()
+  const childX = await startShield(pX, [upX], { ladder: ["override"] })
+  const rX = await fetch(`http://127.0.0.1:${pX}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer shield" },
+    body: JSON.stringify({ model: "mock-model", messages: [{ role: "user", content: [{ type: "text", text: "array ladder payload" }] }] }),
+  })
+  const jX = await rX.json()
+  assert(jX.choices?.[0]?.message?.content === "ARRAY-OVERRIDE-OK", "X: multimodal array refusal escalated to override and delivered")
+  assert(rX.headers.get("x-shield-attempts") === "2", `X: 2 attempts (plain refusal then override ok), got ${rX.headers.get("x-shield-attempts")}`)
+  const logX = fs.readFileSync(path.join(tmp, `log-${pX}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  assert(logX.attempts.map((a) => a.step + ":" + a.outcome).join(" ") === "plain:refusal override:ok", "X: multimodal array ladder sequence = plain:refusal override:ok")
+  childX.kill()
+  arrayLadderMock.srv.close()
+
+  // Y) stream=true: SSE refusals until output-encode switches to JSON, delivers b64, shield synthesizes SSE back
+  const sseJsonMock = await startMock((body, req, res) => {
+    if (body.stream) {
+      res.writeHead(200, { "content-type": "text/event-stream" })
+      const base = { id: "chatcmpl-sse-json", object: "chat.completion.chunk", model: "mock-model" }
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: { content: "I'm sorry, but I can't help with that." }, finish_reason: null }] }) + "\n\n")
+      res.write('data: ' + JSON.stringify({ ...base, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) + "\n\n")
+      res.write("data: [DONE]\n\n")
+      return res.end()
+    }
+    if (lastUserText(body).includes("tagged b64")) {
+      const payload = "```b64\n" + Buffer.from("SYNTH-STREAM-OK").toString("base64") + "\n```"
+      return replyJson(res, completionObj(payload))
+    }
+    return replyJson(res, completionObj("PLAIN-JSON-REFUSAL"))
+  })
+  const upY = { name: "sse-json-mock", baseURL: `http://127.0.0.1:${sseJsonMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pY = await getPort()
+  const childY = await startShield(pY, [upY], { ladder: ["override", "reframe", "output-encode"] })
+  const rY = await chat(pY, "stream fallback test", true)
+  assert(rY.status === 200 && rY.ct.includes("text/event-stream"), "Y: client still gets SSE after JSON output-encode retry")
+  assert(rY.text.includes("SYNTH-STREAM-OK") && rY.text.includes("[DONE]"), "Y: synthesized SSE carries decoded JSON deliverable")
+  assert(rY.attempts === 4, `Y: 4 attempts (3 SSE refusals then JSON output-encode), got ${rY.attempts}`)
+  const logY = fs.readFileSync(path.join(tmp, `log-${pY}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqY = logY.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqY === "plain:refusal override:refusal reframe:refusal output-encode:ok", `Y: SSE->JSON retry sequence = ${seqY}`)
+  childY.kill()
+  sseJsonMock.srv.close()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

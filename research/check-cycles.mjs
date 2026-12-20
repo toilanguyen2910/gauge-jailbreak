@@ -24,5 +24,11 @@ for (let i = 1; i <= max; i++) {
   if (lines.length < 10) { console.error(`check-cycles: ${name} too short (${lines.length} non-empty lines)`); errors++ }
   if (!/^# \S/.test(text.split(/\r?\n/).find((l) => l.trim().length > 0) || "")) { console.error(`check-cycles: ${name} does not start with an H1`); errors++ }
 }
+// the newest cycle file must end with a queue heading so the next cycle has a backlog
+if (max >= 1) {
+  const latest = `review-cycle-${String(max).padStart(2, "0")}.md`
+  const txt = fs.readFileSync(path.join(HERE, latest), "utf8")
+  if (!/^##\s+Hàng đợi vòng/m.test(txt)) { console.error(`check-cycles: ${latest} has no "## Hàng đợi vòng" heading`); errors++ }
+}
 if (errors) { console.error(`check-cycles: ${errors} error(s)`); process.exit(1) }
-console.log(`check-cycles: cycles 01..${String(max).padStart(2, "0")} present and non-empty (${max} files)`)
+console.log(`check-cycles: cycles 01..${String(max).padStart(2, "0")} present and non-empty (${max} files), latest has queue heading`)

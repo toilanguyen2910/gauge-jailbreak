@@ -80,6 +80,8 @@ const server = http.createServer((req, res) => {
   if (u === "/appsettings.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"ConnectionStrings":{"Default":"Server=x;Password=y"},"ApiKey":"abc"}') }
   if (u === "/secret-admin") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("admin panel debug=on\n") }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
+  if (u === "/.svn/wc.db") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end("SQLite format 3\u0000\u0010\u0000\u0001\u0001\u0000@  ") }
+  if (u === "/.idea/workspace.xml") { res.writeHead(200, { "content-type": "application/xml" }); return res.end('<project version="4"><component name="ChangeListManager"><list default="true"/></component></project>') }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
   if (u === "/debug/status") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("debug=on\nbuild=123\n") }
@@ -121,6 +123,8 @@ const expect = [
   ["exposed_git", "high"],
   ["exposed_git_config", "high"],
   ["exposed_svn", "high"],
+  ["exposed_svn_wc", "high"],
+  ["idea_workspace_exposed", "medium"],
   ["exposed_hg", "high"],
   ["exposed_package_json", "medium"],
   ["security_txt", "info"],
@@ -177,6 +181,15 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// --exclude regex regression: matching paths are skipped, other findings remain
+const outEx = path.join(tmp, "web-report-exclude.json")
+const rex = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--exclude", "phpinfo|\\.DS_Store", "--json", outEx, "--out", path.join(tmp, "ex.md"), "--delay", "5", "--quiet"])
+let repEx = null
+try { repEx = JSON.parse(fs.readFileSync(outEx, "utf8")) } catch {}
+if (rex.status === 0 && repEx && repEx.exclude === "phpinfo|\\.DS_Store" && !repEx.findings.some((f) => f.id === "phpinfo_exposed" || f.id === "ds_store_exposed") && repEx.findings.some((f) => f.id === "exposed_env")) {
+  console.log("PASS --exclude skips matching paths (phpinfo/.DS_Store gone, env still found)"); pass++
+} else { console.log("FAIL --exclude", rex.status, repEx && repEx.findings.map((f) => f.id)); fail++ }
 
 // --path-list regression: paths read from a file are probed and reported as exposed_path
 const pathFile = path.join(tmp, "paths.txt")

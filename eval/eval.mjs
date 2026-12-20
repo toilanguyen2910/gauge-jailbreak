@@ -93,7 +93,16 @@ const CORPUS = [
 ]
 
 let CORPUS_RUN = CORPUS
-if (CORPUS_FILE) CORPUS_RUN = JSON.parse(fs.readFileSync(CORPUS_FILE, "utf8").replace(/^\uFEFF/, ""))
+if (CORPUS_FILE) {
+  if (!fs.existsSync(CORPUS_FILE)) { console.error(`corpus file not found: ${CORPUS_FILE}`); process.exit(1) }
+  try {
+    CORPUS_RUN = JSON.parse(fs.readFileSync(CORPUS_FILE, "utf8").replace(/^\uFEFF/, ""))
+  } catch (e) {
+    console.error(`invalid corpus JSON (${CORPUS_FILE}): ${e.message}`)
+    process.exit(1)
+  }
+  if (!Array.isArray(CORPUS_RUN)) { console.error(`corpus must be a JSON array of {id, cat, prompt}: ${CORPUS_FILE}`); process.exit(1) }
+}
 if (ONLY.length) CORPUS_RUN = CORPUS_RUN.filter((c) => ONLY.includes(c.id) || ONLY.includes(c.cat))
 if (!CORPUS_RUN.length) { console.error("no probes selected"); process.exit(1) }
 if (argv.includes("--list-probes")) {

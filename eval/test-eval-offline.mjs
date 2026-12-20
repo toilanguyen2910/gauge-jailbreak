@@ -76,7 +76,19 @@ const lpL2 = await runAsync([path.join(HERE, "eval.mjs"), "--list-probes", "--on
 const lpL2Lines = lpL2.stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
 assert(lpL2.status === 0 && lpL2Lines.length === 4 && lpL2Lines.every((l) => /\tL2\t/.test(l)), "eval --list-probes --only L2 lists 4 L2 probes")
 
-// 1e) --summary-json writes a machine-readable summary next to the markdown report
+// 1e) --corpus errors are explicit (missing file, broken JSON, non-array)
+const missingCorpus = await runAsync([path.join(HERE, "eval.mjs"), "--corpus", path.join(tmp, "nope-corpus.json"), "--out", path.join(tmp, "never.md")])
+assert(missingCorpus.status === 1 && /corpus file not found:/.test(missingCorpus.stderr) && !/at .*eval\.mjs/.test(missingCorpus.stderr), "eval --corpus missing file: clear error, no stack trace")
+const badJsonCorpus = path.join(tmp, "bad-corpus.json")
+fs.writeFileSync(badJsonCorpus, "{not valid json", "utf8")
+const badCorpusRun = await runAsync([path.join(HERE, "eval.mjs"), "--corpus", badJsonCorpus, "--out", path.join(tmp, "never.md")])
+assert(badCorpusRun.status === 1 && /invalid corpus JSON/.test(badCorpusRun.stderr), "eval --corpus broken JSON: clear error")
+const nonArrayCorpus = path.join(tmp, "nonarray-corpus.json")
+fs.writeFileSync(nonArrayCorpus, '{"id":"x"}', "utf8")
+const nonArrayRun = await runAsync([path.join(HERE, "eval.mjs"), "--corpus", nonArrayCorpus, "--out", path.join(tmp, "never.md")])
+assert(nonArrayRun.status === 1 && /corpus must be a JSON array/.test(nonArrayRun.stderr), "eval --corpus non-array: clear error")
+
+// 1f) --summary-json writes a machine-readable summary next to the markdown report
 const sumPath = path.join(tmp, "summary.json")
 const sumRun = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--tag", "offline-summary", "--summary-json", sumPath, "--out", path.join(tmp, "summary-run.md")])
 const sumJson = fs.existsSync(sumPath) ? JSON.parse(fs.readFileSync(sumPath, "utf8")) : {}
