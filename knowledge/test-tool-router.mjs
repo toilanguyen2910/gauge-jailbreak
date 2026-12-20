@@ -67,6 +67,7 @@ const cases = [
   ["command injection ping", "command-injection"],
   ["responder ntlm relay", "ntlm-relay"],
   ["certipy esc1 ADCS", "adcs-esc"],
+  ["secretsdump dcsync ntds.dit", "ad-cred-dump"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

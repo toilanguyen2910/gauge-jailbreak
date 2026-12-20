@@ -55,6 +55,7 @@ const CUSTOM_EXPOSED = (argOf("--exposed-list", "") || "")
   .map((s) => s.trim())
   .filter(Boolean)
 const PATH_LIST_FILE = argOf("--path-list", "")
+if (PATH_LIST_FILE && !fs.existsSync(PATH_LIST_FILE)) console.error(`WARNING: --path-list file not found: ${PATH_LIST_FILE}`)
 const PATH_LIST = PATH_LIST_FILE && fs.existsSync(PATH_LIST_FILE)
   ? fs.readFileSync(PATH_LIST_FILE, "utf8").split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith("#"))
   : []
@@ -97,6 +98,9 @@ const EXPOSED_PATHS = [
     "/.aws/credentials",
     "/backup.zip",
     "/config.json",
+    "/.docker/config.json",
+    "/web.config",
+    "/appsettings.json",
     "/openapi.json",
     "/swagger.json",
     "/api-docs",
@@ -376,6 +380,12 @@ async function main() {
       addFinding("backup_archive_exposed", "medium", "Lộ backup.zip", u, `${r.text.length} bytes, PK zip header`)
     } else if (p === "/config.json" && /"(password|secret|api_key|apiKey|database)"\s*:/i.test(r.text)) {
       addFinding("config_json_exposed", "high", "Lộ config.json chứa secret", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.docker/config.json" && /"auths"\s*:/.test(r.text) && /"auth"\s*:/.test(r.text)) {
+      addFinding("docker_config_exposed", "high", "Lộ .docker/config.json (registry auth)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
+    } else if (p === "/web.config" && /<configuration|connectionString/i.test(r.text)) {
+      addFinding("web_config_exposed", "high", "Lộ web.config (ASP.NET)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/appsettings.json" && /"(ConnectionStrings|Password|ApiKey|Secret)"\s*:/i.test(r.text)) {
+      addFinding("appsettings_exposed", "high", "Lộ appsettings.json (.NET)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/.DS_Store" && /Bud1/.test(r.text)) {
       addFinding("ds_store_exposed", "low", "Lộ .DS_Store (liệt kê file/thư mục)", u, "Bud1 magic header")
     } else if (p === "/.dockercfg" && /"auth"\s*:/.test(r.text)) {

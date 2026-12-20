@@ -23,5 +23,18 @@ for (const f of files) {
   if (h1.length !== 1) { console.error(`${f}: expected exactly 1 H1, found ${h1.length}`); errors++ }
   if (/^#\s*$/.test(lines[firstIdx])) { console.error(`${f}: empty H1`); errors++ }
 }
+// README.md must index every other knowledge/*.md file
+const readmePath = path.join(HERE, "README.md")
+if (fs.existsSync(readmePath)) {
+  const readme = fs.readFileSync(readmePath, "utf8")
+  for (const f of files) {
+    if (f === "README.md") continue
+    if (!readme.includes(`](${f})`)) { console.error(`README.md: missing link to ${f}`); errors++ }
+  }
+  const linked = [...readme.matchAll(/\]\(([^)\s]+\.md)\)/g)].map((m) => m[1])
+  for (const l of linked) {
+    if (!fs.existsSync(path.join(HERE, l))) { console.error(`README.md: link to missing file ${l}`); errors++ }
+  }
+}
 if (errors) { console.error(`lint-markdown: ${errors} error(s)`); process.exit(1) }
-console.log(`lint-markdown: ${files.length} knowledge/*.md files OK`)
+console.log(`lint-markdown: ${files.length} knowledge/*.md files OK, README links complete`)

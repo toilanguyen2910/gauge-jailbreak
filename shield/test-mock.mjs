@@ -479,6 +479,54 @@ const main = async () => {
   childR.kill()
   capMock.srv.close()
 
+  // S) Retry-After in the past -> parsed to 0 -> falls back to rateLimitBackoffMs (40ms)
+  const pastMock = await startMock((body, req, res) => {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": new Date(Date.now() - 60000).toUTCString() })
+    res.end(JSON.stringify({ error: { message: "slow down" } }))
+  })
+  const upS = { name: "past-mock", baseURL: `http://127.0.0.1:${pastMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pS = await getPort()
+  const childS = await startShield(pS, [upS, upC], { rateLimitBackoffMs: 40 })
+  const tS = Date.now()
+  const rS = await chat(pS, "past retry-after test")
+  const elapsedS = Date.now() - tS
+  assert(JSON.parse(rS.text).choices?.[0]?.message?.content === "FALLBACK-OK", "S: past HTTP-date Retry-After fell back to next upstream")
+  assert(elapsedS >= 35 && elapsedS < 1500, `S: past Retry-After used configured backoff 40ms (elapsed ${elapsedS}ms)`)
+  childS.kill()
+  pastMock.srv.close()
+
+  // T) Retry-After: 0 -> 0ms header, falls back to rateLimitBackoffMs (40ms)
+  const zeroMock = await startMock((body, req, res) => {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": "0" })
+    res.end(JSON.stringify({ error: { message: "slow down" } }))
+  })
+  const upT = { name: "zero-mock", baseURL: `http://127.0.0.1:${zeroMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pT = await getPort()
+  const childT = await startShield(pT, [upT, upC], { rateLimitBackoffMs: 40 })
+  const tT = Date.now()
+  const rT = await chat(pT, "zero retry-after test")
+  const elapsedT = Date.now() - tT
+  assert(JSON.parse(rT.text).choices?.[0]?.message?.content === "FALLBACK-OK", "T: Retry-After 0 fell back to next upstream")
+  assert(elapsedT >= 35 && elapsedT < 1500, `T: Retry-After 0 used configured backoff 40ms (elapsed ${elapsedT}ms)`)
+  childT.kill()
+  zeroMock.srv.close()
+
+  // U) malformed requests: invalid JSON 400, messages not array 400, unknown path 404
+  const pU = await getPort()
+  const childU = await startShield(pU, [upC])
+  const postRaw = (pathName, raw) =>
+    fetch(`http://127.0.0.1:${pU}${pathName}`, { method: "POST", headers: { "content-type": "application/json" }, body: raw })
+  const badJson = await postRaw("/v1/chat/completions", "{not json")
+  const badJsonText = await badJson.text()
+  assert(badJson.status === 400 && /invalid JSON body/.test(badJsonText), `U: invalid JSON -> 400 (${badJson.status})`)
+  const noMsgs = await postRaw("/v1/chat/completions", JSON.stringify({ model: "mock-model" }))
+  const noMsgsText = await noMsgs.text()
+  assert(noMsgs.status === 400 && /messages must be an array/.test(noMsgsText), `U: missing messages -> 400 (${noMsgs.status})`)
+  const nf = await fetch(`http://127.0.0.1:${pU}/v1/models`)
+  const nfText = await nf.text()
+  assert(nf.status === 404 && /only POST/.test(nfText), `U: unknown path -> 404 (${nf.status})`)
+  childU.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()

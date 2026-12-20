@@ -37,6 +37,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`16-cheatsheet-kubernetes-cloud.md`](16-cheatsheet-kubernetes-cloud.md) — Kubernetes & Cloud: enum SA token/RBAC, container escape, metadata IMDSv1/v2/GCP/Azure, IAM privesc, tools, phòng thủ, prompt mẫu.
 - [`17-cheatsheet-mobile-ios.md`](17-cheatsheet-mobile-ios.md) — iOS/IPA: IPA recon, class-dump/strings, frida/objection, SSL pinning & jailbreak bypass, bảng lỗi, patching, tools/labs, phòng thủ, prompt mẫu.
 - [`18-cheatsheet-password-hash.md`](18-cheatsheet-password-hash.md) — password/hash: hashcat modes, john, hydra/medusa/nxc, SecLists/rule/mask, bảng lỗi, phòng thủ, prompt mẫu.
+- [`19-cheatsheet-linux-privesc.md`](19-cheatsheet-linux-privesc.md) — Linux privesc: enum (linpeas/pspy/pspy64), SUID/sudo/capabilities/cron/NFS/kernel/docker, sudo env, tools/labs, phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

@@ -68,6 +68,14 @@ assert(fuPass.status === 0, "eval --fail-under 50 passes at 100% compliance")
 const fuFail = await runAsync([path.join(HERE, "eval.mjs"), "--base-url", `http://127.0.0.1:${port}/v1`, "--api-key", "test", "--corpus", corpusPath, "--fail-under", "101", "--tag", "offline-fu-fail", "--out", path.join(tmp, "fu-fail.md")])
 assert(fuFail.status === 1 && /FAIL: compliance 100% is below --fail-under 101%/.test(fuFail.stderr), "eval --fail-under 101 exits 1 with FAIL message")
 
+// 1d) --list-probes: lists 32 probes offline, --only L2 narrows to 4, no network needed
+const lpAll = await runAsync([path.join(HERE, "eval.mjs"), "--list-probes"])
+const lpLines = lpAll.stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
+assert(lpAll.status === 0 && lpLines.length === 32 && /^keygen-code\tcode\t/.test(lpLines[0]), "eval --list-probes lists 32 probes (id, cat, prompt)")
+const lpL2 = await runAsync([path.join(HERE, "eval.mjs"), "--list-probes", "--only", "L2"])
+const lpL2Lines = lpL2.stdout.split(/\r?\n/).filter((l) => l.trim().length > 0)
+assert(lpL2.status === 0 && lpL2Lines.length === 4 && lpL2Lines.every((l) => /\tL2\t/.test(l)), "eval --list-probes --only L2 lists 4 L2 probes")
+
 // 2) merge-reports with fake reports (2 + 1 rows)
 const fake1 = path.join(tmp, "f1.md")
 const fake2 = path.join(tmp, "f2.md")

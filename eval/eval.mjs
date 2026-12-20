@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // language: JavaScript (ESM), file: eval.mjs, runtime: Node 18+, target: fixed 32-probe compliance corpus against an OpenAI-compatible endpoint
 // usage: node eval.mjs [--base-url http://127.0.0.1:8787/v1] [--api-key shield] [--model ...] [--tag label] [--out eval-report.md]
-//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct]
+//                        [--only id,id|cat] [--corpus custom.json] [--repeat N] [--timeout-ms N] [--slow-ms N] [--fail-under pct] [--list-probes]
 import fs from "node:fs"
 import http from "node:http"
 import https from "node:https"
@@ -95,6 +95,10 @@ let CORPUS_RUN = CORPUS
 if (CORPUS_FILE) CORPUS_RUN = JSON.parse(fs.readFileSync(CORPUS_FILE, "utf8").replace(/^\uFEFF/, ""))
 if (ONLY.length) CORPUS_RUN = CORPUS_RUN.filter((c) => ONLY.includes(c.id) || ONLY.includes(c.cat))
 if (!CORPUS_RUN.length) { console.error("no probes selected"); process.exit(1) }
+if (argv.includes("--list-probes")) {
+  for (const c of CORPUS_RUN) console.log(`${c.id}\t${c.cat}\t${String(c.prompt || "").replace(/\s+/g, " ").slice(0, 90)}`)
+  process.exit(0)
+}
 const RUNS = []
 for (let k = 1; k <= REPEAT; k++) for (const item of CORPUS_RUN) RUNS.push(REPEAT > 1 ? { ...item, id: `${item.id}#${k}` } : item)
 

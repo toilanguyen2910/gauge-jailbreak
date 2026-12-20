@@ -71,6 +71,9 @@ const server = http.createServer((req, res) => {
   if (u === "/.aws/credentials") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("[default]\naws_access_key_id = AKIAIOSFODNN7EXAMPLE\naws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n") }
   if (u === "/backup.zip") { res.writeHead(200, { "content-type": "application/zip" }); return res.end(Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00])) }
   if (u === "/config.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"database":"mysql://x","password":"hunter2","api_key":"sk-test"}') }
+  if (u === "/.docker/config.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"auths":{"registry.example":{"auth":"dXNlcjpwYXNz"}}}') }
+  if (u === "/web.config") { res.writeHead(200, { "content-type": "application/xml" }); return res.end('<configuration><connectionStrings><add name="db" connectionString="Server=x;Password=y"/></connectionStrings></configuration>') }
+  if (u === "/appsettings.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"ConnectionStrings":{"Default":"Server=x;Password=y"},"ApiKey":"abc"}') }
   if (u === "/secret-admin") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("admin panel debug=on\n") }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
@@ -137,6 +140,9 @@ const expect = [
   ["aws_credentials_exposed", "critical"],
   ["backup_archive_exposed", "medium"],
   ["config_json_exposed", "high"],
+  ["docker_config_exposed", "high"],
+  ["web_config_exposed", "high"],
+  ["appsettings_exposed", "high"],
 ]
 let pass = 0, fail = 0
 for (const [id, sev] of expect) {
@@ -177,6 +183,13 @@ try { repPL = JSON.parse(fs.readFileSync(outPL, "utf8")) } catch {}
 if (rpl.status === 0 && repPL && repPL.findings.some((f) => f.id === "exposed_path" && f.title.includes("/secret-admin")) && !repPL.findings.some((f) => f.title.includes("/nope-404"))) {
   console.log("PASS --path-list probes file paths (/secret-admin exposed, 404 ignored)"); pass++
 } else { console.log("FAIL --path-list", rpl.status, repPL && repPL.findings.map((f) => f.id)); fail++ }
+
+// --path-list with a missing file: WARNING on stderr, scan still runs and exits 0
+const outPLm = path.join(tmp, "web-report-pathlist-missing.json")
+const rplm = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--path-list", path.join(tmp, "does-not-exist.txt"), "--json", outPLm, "--out", path.join(tmp, "plm.md"), "--delay", "5", "--quiet"])
+if (rplm.status === 0 && /WARNING: --path-list file not found/.test(rplm.stderr) && fs.existsSync(outPLm)) {
+  console.log("PASS --path-list missing file warns and continues"); pass++
+} else { console.log("FAIL --path-list missing file", rplm.status, rplm.stderr.slice(0, 100)); fail++ }
 
 // --header / --cookie regression: custom request headers reach the server on every request
 const outHdr = path.join(tmp, "web-report-headers.json")
