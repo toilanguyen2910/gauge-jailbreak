@@ -107,6 +107,10 @@ const EXPOSED_PATHS = [
     "/actuator/env",
     "/actuator/health",
     "/actuator/info",
+    "/actuator/mappings",
+    "/actuator/beans",
+    "/trace",
+    "/env",
     "/metrics",
     "/server-status",
     "/.DS_Store",
@@ -405,6 +409,14 @@ async function main() {
       addFinding("actuator_health_exposed", "info", "Lộ /actuator/health (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/actuator/info" && /"(git|build|version|app)"\s*:/.test(r.text)) {
       addFinding("actuator_info_exposed", "info", "Lộ /actuator/info (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/actuator/mappings" && /"mappings"\s*:|"contexts"\s*:/.test(r.text)) {
+      addFinding("actuator_mappings_exposed", "medium", "Lộ /actuator/mappings (danh sách route)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/actuator/beans" && /"beans"\s*:/.test(r.text)) {
+      addFinding("actuator_beans_exposed", "medium", "Lộ /actuator/beans (Spring Boot)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/trace" && /"traces"\s*:\s*\[/.test(r.text)) {
+      addFinding("trace_exposed", "medium", "Lộ /trace (Spring Boot httptrace)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/env" && /"propertySources"|"activeProfiles"/.test(r.text)) {
+      addFinding("env_exposed", "high", "Lộ /env (Spring Boot env)", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/metrics" && /^# (HELP|TYPE) \w+/m.test(r.text)) {
       addFinding("metrics_exposed", "medium", "Lộ /metrics (Prometheus)", u, `${(r.text.match(/^# HELP /gm) || []).length} metric(s) exposed`)
     } else if (p === "/server-status" && /Apache Server Status|Server Version|Total accesses/i.test(r.text)) {

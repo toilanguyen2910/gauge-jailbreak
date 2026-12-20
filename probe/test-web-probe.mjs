@@ -72,6 +72,10 @@ const server = http.createServer((req, res) => {
   if (u === "/actuator/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"DB_PASSWORD":{"value":"x"}}}]}') }
   if (u === "/actuator/health") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"status":"UP","components":{"db":{"status":"UP"}}}') }
   if (u === "/actuator/info") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"build":{"version":"1.2.3"},"git":{"commit":"abc123"}}') }
+  if (u === "/actuator/mappings") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"contexts":{"application":{"mappings":{"dispatcherServlets":{"dispatcherServlet":[]}}}}}') }
+  if (u === "/actuator/beans") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"beans":{"userController":{"type":"com.example.UserController"}}}') }
+  if (u === "/trace") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"traces":[{"request":{"method":"GET","uri":"/admin"},"response":{"status":200}}]}') }
+  if (u === "/env") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"activeProfiles":["prod"],"propertySources":[{"name":"systemEnvironment","properties":{"API_KEY":{"value":"x"}}}]}') }
   if (u === "/metrics") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("# HELP http_requests_total Total HTTP requests\n# TYPE http_requests_total counter\nhttp_requests_total 42\n") }
   if (u === "/server-status") { res.writeHead(200, { "content-type": "text/html" }); return res.end("<html><head><title>Apache Status</title></head><body><h1>Apache Server Status for localhost</h1>Server Version: Apache/2.4.49</body></html>") }
   if (u === "/.DS_Store") { res.writeHead(200, { "content-type": "application/octet-stream" }); return res.end(Buffer.from([0, 0, 0, 1, 0x42, 0x75, 0x64, 0x31, 0, 0, 0, 0])) }
@@ -152,6 +156,10 @@ const expect = [
   ["actuator_health_exposed", "info"],
   ["actuator_info_exposed", "info"],
   ["metrics_exposed", "medium"],
+  ["actuator_mappings_exposed", "medium"],
+  ["actuator_beans_exposed", "medium"],
+  ["trace_exposed", "medium"],
+  ["env_exposed", "high"],
   ["server_status_exposed", "medium"],
   ["ds_store_exposed", "low"],
   ["exposed_git_log", "high"],
@@ -201,6 +209,27 @@ const poIds = repPO ? repPO.findings.map((f) => f.id) : []
 if (rpo.status === 0 && repPO && repPO.pathsOnly === true && poIds.includes("exposed_env") && !poIds.some((id) => ["missing_security_headers", "cookie_flags", "secret_in_js", "endpoints_found", "weak_csp"].includes(id)) && repPO.stats.jsFetched === 0) {
   console.log("PASS --paths-only probes paths only (env found, no header/cookie/JS analysis)"); pass++
 } else { console.log("FAIL --paths-only", rpo.status, repPO && repPO.pathsOnly, poIds); fail++ }
+
+// --paths-only + --active: path probing still runs (new Spring paths included) but active checks stay skipped
+const outPOA = path.join(tmp, "web-report-pathsonly-active.json")
+const rpoa = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--paths-only", "--active", "--json", outPOA, "--out", path.join(tmp, "poa.md"), "--delay", "5", "--quiet"])
+let repPOA = null
+try { repPOA = JSON.parse(fs.readFileSync(outPOA, "utf8")) } catch {}
+const poaIds = repPOA ? repPOA.findings.map((f) => f.id) : []
+if (rpoa.status === 0 && repPOA && repPOA.pathsOnly === true && poaIds.includes("actuator_mappings_exposed") && poaIds.includes("trace_exposed") && !poaIds.some((id) => id === "http_methods" || id === "risky_methods_allowed" || id.startsWith("cors_preflight"))) {
+  console.log("PASS --paths-only + --active skips active checks, still finds new paths"); pass++
+} else { console.log("FAIL --paths-only + --active", rpoa.status, repPOA && repPOA.pathsOnly, poaIds); fail++ }
+
+// --paths-only + --output-dir: md + json + headers land under the directory, path findings present
+const poDir = path.join(tmp, "po-out")
+const rpod = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--paths-only", "--output-dir", poDir, "--delay", "5", "--quiet"])
+let repPOD = null
+try { repPOD = JSON.parse(fs.readFileSync(path.join(poDir, "web-report.json"), "utf8")) } catch {}
+const poFiles = fs.existsSync(poDir) ? fs.readdirSync(poDir).sort() : []
+const podIds = repPOD ? repPOD.findings.map((f) => f.id) : []
+if (rpod.status === 0 && repPOD && repPOD.pathsOnly === true && poFiles.join(",") === "web-headers.txt,web-report.json,web-report.md" && podIds.includes("metrics_exposed") && podIds.includes("env_exposed") && !podIds.includes("missing_security_headers")) {
+  console.log(`PASS --paths-only + --output-dir (${poFiles.join(", ")})`); pass++
+} else { console.log("FAIL --paths-only + --output-dir", rpod.status, poFiles, podIds); fail++ }
 
 // --exclude regex regression: matching paths are skipped, other findings remain
 const outEx = path.join(tmp, "web-report-exclude.json")

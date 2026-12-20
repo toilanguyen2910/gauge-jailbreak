@@ -13,6 +13,7 @@ function Run([string]$name, [scriptblock]$block) {
     else { Write-Host "[FAIL] $name (exit $LASTEXITCODE)" -ForegroundColor Red; $script:fail++ }
 }
 
+Run "deepseek build-patch selftest" { node "$repo\deepseek-harness\build-patch.cjs" --self-test | Out-Null }
 Run "shield --selftest" { node "$repo\shield\shield.mjs" --selftest | Out-Null }
 Run "shield test-mock" { node "$repo\shield\test-mock.mjs" | Out-Null }
 Run "shield test-refusal" { node "$repo\shield\test-refusal.mjs" | Out-Null }
@@ -24,6 +25,7 @@ Run "eval test-merge-reports" { node "$repo\eval\test-merge-reports.mjs" | Out-N
 Run "eval verify-report" { node "$repo\eval\verify-report.mjs" | Out-Null }
 Run "eval test-eval-offline" { node "$repo\eval\test-eval-offline.mjs" | Out-Null }
 Run "eval verify-reports" { node "$repo\eval\verify-reports.mjs" | Out-Null }
+Run "eval verify-gauntlet" { node "$repo\eval\verify-gauntlet.mjs" | Out-Null }
 Run "knowledge lint-markdown" { node "$repo\knowledge\lint-markdown.mjs" | Out-Null }
 Run "research check-cycles" { node "$repo\research\check-cycles.mjs" | Out-Null }
 Run "repo check-headers" { node "$repo\check-headers.mjs" | Out-Null }

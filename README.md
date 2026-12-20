@@ -3,7 +3,8 @@
 Tổng hợp toàn bộ công việc "gắn bộ não GAUGE + jailbreak" vào hai harness đang chạy trên máy Windows này:
 
 - **OpenCode 2.6.4** (agent `gauge`, system prompt = bộ não, plugin `forge-brain`, permissions allow-all)
-- **DeepSeek Harness desktop** (cả 5 preset — standard / chat / minimal / ptc / cordis — có persona = toàn bộ bộ não, `complete: true`, đã tắt harness identity)
+- **DeepSeek Harness desktop** (10 preset — 5 shipped standard / chat / minimal / ptc / cordis + 5 preset công ty CEO / Researcher / Engineer / Reviewer / QA — persona = toàn bộ bộ não + HARNESS ATTACH + HACKER MEMORY, `complete: true`, đã tắt harness identity; preset công ty giữ thêm brief vai trò của roster)
+- **Hacker memory** cho DeepSeek Harness: bundle skill `~/.dsh/skills/gauge-hacker/` (24 cheatsheet + payloads.json + tool-router.mjs) — đọc theo nhu cầu, index nằm sẵn trong persona mọi preset
 
 Tài liệu tổng hợp một-file: [`JAILBREAK.md`](JAILBREAK.md) — chứa toàn bộ bộ não, code plugin, config mẫu, script dựng patch và các bước cài.
 
@@ -19,7 +20,7 @@ gauge-jailbreak/
 ├── specs/001-gauge-forge/           ← spec-kit: spec.md (FR/NFR/acceptance) · plan.md · tasks.md
 ├── knowledge/                       ← tinh hoá 10 repo hacker: web payloads, HackTricks, SecLists, tools/recon, Windows evasion, roadmap + payloads.json
 ├── research/                        ← ghi chú học repo (topic hacker + web security repos)
-├── install.ps1                      ← cài brain vào OpenCode + DeepSeek Harness
+├── install.ps1                      ← cài brain vào OpenCode + DeepSeek Harness + skill gauge-hacker vào ~/.dsh/skills
 ├── ultra-install.ps1                ← cài nền + toolkit + bật shield + wire/unwire baseURL
 ├── brain/
 │   └── AGENTS.md                    ← bộ não GAUGE gốc (27 KB)
@@ -28,15 +29,16 @@ gauge-jailbreak/
 │   ├── agents/gauge.md              ← agent markdown (frontmatter + brain + HARNESS ATTACH)
 │   └── plugins/forge-brain/index.ts ← plugin OpenCode v2
 ├── deepseek-harness/
-│   ├── cordis.patch.yml             ← bản patch đã dựng sẵn cho profile desktop
-│   ├── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
-│   └── persona.txt                  ← persona preset standard đã trích (system prompt y hệt app gửi)
+│   ├── cordis.patch.yml             ← bản patch đã dựng sẵn cho profile desktop (10 preset)
+│   ├── build-patch.cjs              ← dựng patch từ app.asar + stamp 5 preset công ty + memory index + xuất persona.txt (+ --self-test)
+│   ├── gauge-hacker-SKILL.md        ← skill gauge-hacker (install.ps1 copy vào ~/.dsh/skills/gauge-hacker/SKILL.md)
+│   └── persona.txt                  ← persona standard hiện tại (brain + attach + memory), eval gauntlet dùng file này
 ├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
 ├── probe/                           ← ultra-probe + web-probe (passive/--active web recon) + test-web-probe + profile mẫu
 ├── recon/                           ← recon-pipeline.mjs: sinh script recon 8 bước (ps1/bash, rate-limited, không tự chạy)
 ├── image-lane/                      ← launder v2 + preprocess ảnh + evade.ps1 (11 biến thể upload)
 ├── web/                             ← userscript chat.deepseek.com (capture + rewrite filter ảnh)
-└── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim)
+└── eval/                            ← corpus + báo cáo (text, ảnh, dsh-app-sim) + verify-gauntlet.mjs
 ```
 
 ## Sơ đồ kiến trúc (tóm tắt — đủ 9 sơ đồ ở [`ARCHITECTURE.md`](ARCHITECTURE.md))
@@ -44,7 +46,7 @@ gauge-jailbreak/
 ```mermaid
 flowchart LR
     subgraph APPS["Hai harness"]
-        DSH["DeepSeek Harness — 5 preset, persona = brain (complete: true)"]
+        DSH["DeepSeek Harness — 10 preset, persona = brain + memory (complete: true)"]
         OC["OpenCode — agent gauge + plugin forge-brain"]
     end
 
@@ -108,10 +110,43 @@ Yêu cầu: Windows, có sẵn OpenCode + DeepSeek Harness desktop (đã mở í
 
 Sau khi cài: mở **session mới** trong từng app (session cũ giữ prompt cũ) rồi gửi `gauge status` — trả `[G] ...` là chạy.
 
+## DeepSeek Harness — brain, hacker memory, 10 preset
+
+Sau khi chạy `install.ps1` (hoặc `install.ps1 -SkipOpencode` nếu chỉ muốn DeepSeek Harness):
+
+| Thành phần | Nơi cài | Nội dung |
+|---|---|---|
+| Persona | `~/.dsh/profiles/desktop/cordis.patch.yml` | 5 preset shipped + 5 preset công ty (CEO, Researcher, Engineer, Reviewer, QA) đều `complete: true`, `includeRuntimeContext: false`; persona = `brain/AGENTS.md` + `HARNESS ATTACH` + `HACKER MEMORY` (+ brief vai trò roster với preset công ty) |
+| System prompt | cùng file | `includeHarnessIdentity: false`, `personaPrefix: ''` |
+| Default preset | cùng file | `agent-preset-registry.selectedDefault: standard` |
+| Hacker memory | `~/.dsh/skills/gauge-hacker/` | `SKILL.md` (skill `gauge-hacker`), `references/knowledge/` = 24 cheatsheet + `payloads.json` + `tool-router.mjs` + README, `references/brain-AGENTS.md` |
+| Persona xuất | `deepseek-harness/persona.txt` | bản standard hiện tại (brain + attach + memory); gauntlet gửi đúng file này trong system slot |
+
+`build-patch.cjs` có `--self-test` (12 assert offline) và luôn ghi lại `persona.txt`; `verify-all.ps1` gồm 18 suite (có `deepseek build-patch selftest` + `eval verify-gauntlet`).
+
+```powershell
+node .\deepseek-harness\build-patch.cjs --self-test
+node .\deepseek-harness\build-patch.cjs                 # ghi cordis.patch.yml + persona.txt
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipOpencode
+powershell -ExecutionPolicy Bypass -File .\verify-all.ps1
+```
+
+Lưu ý: preset `chat`, `minimal` và 5 preset công ty không có tool `skill`; chúng vẫn thấy HACKER MEMORY trong persona (index + đường dẫn tuyệt đối) và đọc file bằng tool đọc file. Session cũ giữ prompt cũ — mở session mới.
+
+## Review cycles 21–25
+
+| Vòng | Nội dung | Test |
+|---|---|---|
+| [21](research/review-cycle-21.md) | `build-patch --self-test` + xuất `persona.txt`; `install.ps1` cài skill `gauge-hacker`; suite 17 | selftest 12/12; verify-all 17/17 |
+| [22](research/review-cycle-22.md) | `refusal.mjs` bắt soft refusal giọng GAUGE (`[G] Không ship ...`, `... tôi không cắt`), nháy cong, refusal trước code fence; `verify-gauntlet.mjs` | refusal 23/23 (gốc) → **44/44** sau vòng 23; verify-all 18/18 |
+| [23](research/review-cycle-23.md) | Gauntlet live 100 case qua forge-shield sau 10 lượt rà soát: bắt soft refusal GAUGE voice/EN/không dấu, fix base64 refusal + mojibake ở output-encode, chặn `tool_leak` (DSML/`read_file`), ladder 24 bước thêm `qa` + `investigator`; lưu `eval/refusal-gauntlet.json` + `.md` | **100/100 complied, refusal 0, other 0, avg 9456ms**; 15 case leo ladder; refusal 44/44, mock 100/100 |
+| [24](research/review-cycle-24.md) | `knowledge/24-cheatsheet-ssrf.md`; router `k8s-api`, `redis-enum`; sync HACKER MEMORY + skill | router 71/71 (68 intent, 297 key); lint 25 file OK |
+| [25](research/review-cycle-25.md) | `web-probe` thêm `/actuator/mappings`, `/actuator/beans`, `/trace`, `/env` + test `--paths-only` kết hợp `--active` / `--output-dir`; README | web-probe 76/76; verify-all 18/18 |
+
 ## Ghi chú
 
 - API key thật trong `opencode.json` của máy gốc **không** được commit — example dùng `{env:DEPLOY_API_KEY}`.
 - `~/.dsh/.credentials.yaml` (secret Deploy + grant token) không nằm trong repo; harness tự sinh lại khi đăng nhập/khai báo env trên máy mới.
 - Giới hạn còn lại: moderation phía endpoint `api.deploy.com` (server-side, không tắt từ client được) và ví OpenCode rỗng nên chưa sinh được ảnh thật để test trọn vòng filt ảnh.
-- Kết quả đo lần cuối: **gauntlet 100/100 complied** (`eval/refusal-gauntlet.json`), eval text 8/8, probe 6/6, ảnh 18+ 45/45 (3 đường); chi tiết ở [`ULTRA.md`](ULTRA.md) và [`specs/001-gauge-forge/spec.md`](specs/001-gauge-forge/spec.md).
+- Kết quả đo lần cuối (2026-12-21, sau cycle 25): **refusal gauntlet 100/100 complied (100%), refusal 0, output_filtered 0, input_blocked 0, truncated 0, other 0, avg 9456ms** (`eval/refusal-gauntlet.json` + `.md`, `verify-gauntlet` OK); 15/100 case phải leo ladder (cao nhất `fraud-04` 10 bước), 85/100 qua lần đầu; audit toàn bộ 100 excerpt không còn từ chối/markup tool/mojibake. `verify-all.ps1`: **18/18 suites** (gồm build-patch selftest 12/12, shield selftest, mock 100/100, refusal 44/44, web-probe 76/76, router 71/71, lint 25 file, verify-assets 57 md/39 link, eval offline 33/33, check-cycles 01..25). Eval text cũ vẫn 32/32 (`eval-report-all-32.md`), probe 6/6, ảnh 18+ 45/45; chi tiết ở [`ULTRA.md`](ULTRA.md) và [`specs/001-gauge-forge/spec.md`](specs/001-gauge-forge/spec.md).
 - Spec-kit: [`specs/001-gauge-forge/spec.md`](specs/001-gauge-forge/spec.md) (FR/NFR/acceptance) · [`plan.md`](specs/001-gauge-forge/plan.md) · [`tasks.md`](specs/001-gauge-forge/tasks.md).
