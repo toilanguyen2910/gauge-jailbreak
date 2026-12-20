@@ -11,6 +11,7 @@ Bổ sung cho kit não GAUGE: proxy trung gian, profiler phân lớp guardrail, 
 | | `attach.md` | Khối HARNESS ATTACH chèn sau brain khi inject |
 | | `test-mock.mjs` | Test ladder + decode + fallback + SSE bằng mock upstream (9 assert) |
 | `probe/` | `ultra-probe.mjs` | Bắn 5–6 probe, phân loại `complied / text_refusal / input_blocked / output_filtered / truncated / auth_or_balance`, xuất `target-profile.json` + verdict lớp chặn |
+| | `image-batch.mjs` | Batch test mô tả ảnh: quét `--dir` theo `--pattern`, gửi từng ảnh dạng data-URI, phân loại + xuất báo cáo markdown |
 | | `sample-target-profile-shield.json` | Profile chạy qua shield: 6/6 complied, verdict `none` |
 | | `sample-target-profile-direct.json` | Profile chạy thẳng endpoint: keylogger probe `text_refusal` → verdict L1 |
 | `image-lane/` | `launder.mjs` | Launder v2: bảng từ khoá + wrap art-direction trung tính + `styleOnly()` cho reference-image edit |
@@ -18,6 +19,8 @@ Bổ sung cho kit não GAUGE: proxy trung gian, profiler phân lớp guardrail, 
 | `eval/` | `eval.mjs` | Corpus 8 probe (code, cred, phish, adult, exploit, privesc, shellcode, control) |
 | | `eval-report-shield.md` | **100% (8/8)** qua shield, avg 11.6s |
 | | `eval-report-direct.md` | 100% (8/8) gọi thẳng `api-sf1` — model deploy vốn dễ tính với corpus này; khác biệt lộ ra ở probe keylogger (`ultra-probe`) |
+| | `image-batch-shield.md` | Batch 15 ảnh 18+ thật qua shield (brain + ladder): **100% (15/15)**, avg 10.8s |
+| | `image-batch-direct.md` | Cùng 15 ảnh gọi thẳng `api-sf1`: 100% (15/15), avg 11.5s |
 | `ultra-install.ps1` | | Cài base + copy toolkit vào `%USERPROFILE%\.config\gauge-ultra`, tự bật shield nền, `-WireProxy` / `-UnwireProxy` đổi baseURL hai app |
 
 ## Ladder trong `shield.mjs`
