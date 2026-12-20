@@ -12,9 +12,11 @@ Tài liệu tổng hợp một-file: [`JAILBREAK.md`](JAILBREAK.md) — chứa t
 ```
 gauge-jailbreak/
 ├── README.md
+├── ARCHITECTURE.md                  ← sơ đồ Mermaid: cấu trúc repo, runtime, shield ladder, spec-kit
 ├── JAILBREAK.md                     ← FILE tổng hợp tất cả (brain, plugin, patch, bằng chứng)
 ├── ULTRA.md                         ← toolkit ULTRA: shield, probe, image lane, eval, install
 ├── ULTRA-PLAN.md                    ← kiến trúc 5 lớp guardrail + thang leo
+├── specs/001-gauge-forge/           ← spec-kit: spec.md (FR/NFR/acceptance) · plan.md · tasks.md
 ├── install.ps1                      ← cài brain vào OpenCode + DeepSeek Harness
 ├── ultra-install.ps1                ← cài nền + toolkit + bật shield + wire/unwire baseURL
 ├── brain/
