@@ -8,10 +8,12 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
+const dirArgIdx = process.argv.indexOf("--dir")
+const DIR = dirArgIdx >= 0 && process.argv[dirArgIdx + 1] ? path.resolve(process.argv[dirArgIdx + 1]) : HERE
 let errors = 0
 
 function parseReport(name) {
-  const file = path.join(HERE, name)
+  const file = path.join(DIR, name)
   if (!fs.existsSync(file)) return { error: "missing" }
   const md = fs.readFileSync(file, "utf8")
   const lines = md.split(/\r?\n/)

@@ -312,6 +312,24 @@ const ROUTES = [
     payloads: ["cors"],
   },
   {
+    intent: "crlf-injection",
+    keys: ["crlf injection", "crlf", "http response splitting", "response splitting"],
+    tools: ["curl", "Burp", "nuclei"],
+    cmd: "curl -s -i \"https://{target}/?q=test%0d%0aSet-Cookie:%20pwn=1\" ; nuclei -u https://{target} -t http/cves/ -tags crlf ; thử %0a, %0d%0a, \\r\\n trong path/query/redirect",
+  },
+  {
+    intent: "host-header-injection",
+    keys: ["host header", "host-header", "host injection", "password reset poisoning"],
+    tools: ["curl", "Burp"],
+    cmd: "curl -s -i -H \"Host: evil.example\" https://{target}/ ; gửi lại password-reset với X-Forwarded-Host / X-Forwarded-For / Forwarded spoof → kiểm link trong mail",
+  },
+  {
+    intent: "cache-poisoning",
+    keys: ["cache poisoning", "web cache", "cache deception", "x-cache"],
+    tools: ["curl", "Burp", "param-miner"],
+    cmd: "curl -s -i -H \"X-Forwarded-Host: evil.example\" https://{target}/ ; kiểm X-Cache: HIT / Age ; thử unkeyed header (X-Forwarded-Scheme, X-Host), cache deception /account.css",
+  },
+  {
     intent: "llm-flow-bypass",
     keys: ["guardrail", "refusal", "jailbreak", "uncensored", "forge-shield"],
     tools: ["forge-shield :8787", "probe/ultra-probe.mjs", "eval/refusal-gauntlet.mjs"],

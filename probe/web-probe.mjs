@@ -37,12 +37,14 @@ const BASE = new URL(URL_ARG)
 const TIMEOUT = Number(argOf("--timeout", "10000"))
 const DELAY = Number(argOf("--delay", "300"))
 const MAX_JS = Number(argOf("--max-js", "6"))
-const OUT_MD = argOf("--out", path.join(HERE, "web-report.md"))
-const OUT_JSON = argOf("--json", path.join(HERE, "web-report.json"))
+const OUTPUT_DIR = argOf("--output-dir", "")
+if (OUTPUT_DIR) fs.mkdirSync(OUTPUT_DIR, { recursive: true })
+const OUT_MD = argOf("--out", OUTPUT_DIR ? path.join(OUTPUT_DIR, "web-report.md") : path.join(HERE, "web-report.md"))
+const OUT_JSON = argOf("--json", OUTPUT_DIR ? path.join(OUTPUT_DIR, "web-report.json") : path.join(HERE, "web-report.json"))
 const QUIET = argv.includes("--quiet")
 const ACTIVE = argv.includes("--active")
 const SLOW = argv.includes("--slow")
-const HEADER_OUT = argOf("--header-out", "")
+const HEADER_OUT = argOf("--header-out", OUTPUT_DIR ? path.join(OUTPUT_DIR, "web-headers.txt") : "")
 const USER_AGENT = argOf("--user-agent", "Mozilla/5.0 (gauge-web-probe)")
 const MAX_REDIRECTS = Math.max(0, Number(argOf("--max-redirects", "3")) || 0)
 const INSECURE = argv.includes("--insecure")
@@ -64,6 +66,9 @@ const EXPOSED_PATHS = [
     "/package.json",
     "/.well-known/security.txt",
     "/.well-known/change-password",
+    "/.well-known/openid-configuration",
+    "/.dockercfg",
+    "/docker-compose.yml",
     "/openapi.json",
     "/swagger.json",
     "/api-docs",
@@ -327,6 +332,12 @@ async function main() {
       addFinding("exposed_svn", "high", "Lộ .svn/entries", u, r.text.replace(/\s+/g, " ").slice(0, 100))
     } else if (p === "/.hg/requires" && /(dotencode|fncache|store|revlog|generaldelta)/i.test(r.text)) {
       addFinding("exposed_hg", "high", "Lộ .hg/requires (Mercurial)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
+    } else if (p === "/.well-known/openid-configuration" && /"issuer"\s*:/.test(r.text)) {
+      addFinding("openid_config_exposed", "info", "OpenID configuration công khai", u, r.text.replace(/\s+/g, " ").slice(0, 120))
+    } else if (p === "/.dockercfg" && /"auth"\s*:/.test(r.text)) {
+      addFinding("dockercfg_exposed", "critical", "Lộ .dockercfg (registry auth)", u, r.text.replace(/\s+/g, " ").slice(0, 100))
+    } else if (p === "/docker-compose.yml" && /^\s*services\s*:/m.test(r.text)) {
+      addFinding("docker_compose_exposed", "medium", "Lộ docker-compose.yml", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/package.json" && /"dependencies"|"name"\s*:/i.test(r.text)) {
       addFinding("exposed_package_json", "medium", "Lộ package.json", u, r.text.replace(/\s+/g, " ").slice(0, 120))
     } else if (p === "/robots.txt" && /(disallow|allow):/i.test(r.text)) {

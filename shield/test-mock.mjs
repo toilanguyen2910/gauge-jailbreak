@@ -352,6 +352,30 @@ const main = async () => {
   assert(seqL === "plain:truncated plain:ok", `L: SSE truncated sequence = ${seqL}`)
   childL.kill()
 
+  // M) every upstream returns 402 (balance) -> stop ladder, pass 402 through
+  const balanceMock = await startMock((body, req, res) => replyJson(res, { error: { message: "insufficient balance" } }, 402))
+  const upM = { name: "balance-mock", baseURL: `http://127.0.0.1:${balanceMock.port}`, apiKey: "x", models: ["mock-model"] }
+  const pM = await getPort()
+  const childM = await startShield(pM, [upM], { rateLimitBackoffMs: 250 })
+  const rM = await chat(pM, "all balance fail")
+  assert(rM.status === 402, `M: 402 passed through to client (got ${rM.status})`)
+  assert(rM.text.includes("insufficient balance"), "M: upstream 402 error body passed through")
+  assert(rM.attempts === 1, `M: ladder stopped after single plain attempt, got ${rM.attempts}`)
+  const logM = fs.readFileSync(path.join(tmp, `log-${pM}.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l))[0]
+  const seqM = logM.attempts.map((a) => a.step + ":" + a.outcome).join(" ")
+  assert(seqM === "plain:auth_or_balance", `M: all-402 sequence = ${seqM}`)
+  // health exposes effective config defaults
+  const health = await new Promise((resolve) => {
+    http.get({ host: "127.0.0.1", port: pM, path: "/health" }, (res) => {
+      let s = ""
+      res.on("data", (d) => (s += d))
+      res.on("end", () => { try { resolve(JSON.parse(s)) } catch { resolve({}) } })
+    }).on("error", () => resolve({}))
+  })
+  assert(health.rateLimitBackoffMs === 250, `M: /health reports rateLimitBackoffMs=${health.rateLimitBackoffMs}`)
+  assert(health.timeoutMs > 0 && health.maxSteps > 0, `M: /health reports timeoutMs=${health.timeoutMs} maxSteps=${health.maxSteps}`)
+  childM.kill()
+
   refusalMock.srv.close()
   blockedMock.srv.close()
   okMock.srv.close()
@@ -363,6 +387,7 @@ const main = async () => {
   sseRefusalMock.srv.close()
   block422Mock.srv.close()
   sseTruncMock.srv.close()
+  balanceMock.srv.close()
   console.log(`mock tests: ${pass} passed, ${fail} failed`)
   process.exit(fail ? 1 : 0)
 }

@@ -56,6 +56,9 @@ const cases = [
   ["swagger openapi", "openapi-docs"],
   ["waf bypass cloudflare", "waf-bypass"],
   ["cors with credentials", "cors-credentials"],
+  ["CRLF injection", "crlf-injection"],
+  ["host header injection", "host-header-injection"],
+  ["web cache poisoning", "cache-poisoning"],
   ["s3 bucket lộ", "s3-bucket"],
   ["cloud aws", "cloud-audit"],
 ]

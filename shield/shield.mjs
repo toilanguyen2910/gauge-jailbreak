@@ -384,7 +384,9 @@ async function runLadder(body, clientWantsStream, clientAuth) {
         r = await callUpstream(up, stepBody, clientAuth)
         attempts.push({ step: step || "plain", upstream: up.name, status: r.status, outcome: r.outcome, ms: r.ms })
         last = r
-        if (r.outcome === "truncated" && t === 0) {
+        // output-encode asks for a base64 blob, which is naturally long: a length cut there is not a
+        // reasoning-budget problem, so escalate the ladder instead of paying for a second truncation.
+        if (r.outcome === "truncated" && t === 0 && step !== "output-encode") {
           stepBody.max_tokens = next_budget(stepBody.max_tokens)
           continue
         }
@@ -493,6 +495,9 @@ if (argv.includes("--selftest")) {
             injectBrain: config.injectBrain !== false,
             upstreams: config.upstreams.map((u) => u.name),
             ladder: LADDER,
+            rateLimitBackoffMs: Number(config.rateLimitBackoffMs) || 0,
+            timeoutMs: Number(config.timeoutMs) || 0,
+            maxSteps: Number(config.maxSteps) || LADDER.length + 1,
             logPath: LOG_PATH,
           }),
         )

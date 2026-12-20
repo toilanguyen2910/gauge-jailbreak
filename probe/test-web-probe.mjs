@@ -58,6 +58,9 @@ const server = http.createServer((req, res) => {
   if (u === "/package.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"name":"mock","dependencies":{"express":"4.18.0"}}') }
   if (u === "/.well-known/security.txt") { res.writeHead(200); return res.end("Contact: mailto:sec@example.com\nExpires: 2020-01-01T00:00:00.000Z\nPolicy: https://example.com/policy\n") }
   if (u === "/openapi.json") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"openapi":"3.0.0","info":{"title":"mock"},"paths":{}}') }
+  if (u === "/.well-known/openid-configuration") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"issuer":"https://mock.example","authorization_endpoint":"https://mock.example/auth"}') }
+  if (u === "/.dockercfg") { res.writeHead(200, { "content-type": "application/json" }); return res.end('{"registry.example":{"auth":"dXNlcjpwYXNz"}}') }
+  if (u === "/docker-compose.yml") { res.writeHead(200, { "content-type": "text/yaml" }); return res.end("services:\n  web:\n    image: nginx\n") }
   if (u === "/.svn/entries") { res.writeHead(200); return res.end("10\n\ndir\n") }
   if (u === "/.hg/requires") { res.writeHead(200); return res.end("dotencode\nfncache\nstore\n") }
   if (u === "/.well-known/change-password") { res.writeHead(302, { location: "/account/password" }); return res.end() }
@@ -112,6 +115,9 @@ const expect = [
   ["cookie_samesite_none_insecure", "medium"],
   ["api_docs_exposed", "medium"],
   ["robots_txt", "info"],
+  ["openid_config_exposed", "info"],
+  ["dockercfg_exposed", "critical"],
+  ["docker_compose_exposed", "medium"],
 ]
 let pass = 0, fail = 0
 for (const [id, sev] of expect) {
@@ -141,6 +147,16 @@ for (const [id, sev] of [["cors_preflight_credentials", "high"], ["risky_methods
   if (ra.status === 0 && hit) { console.log(`PASS active: ${id} (${sev})`); pass++ }
   else { console.log(`FAIL active: ${id} (${sev})`); fail++ }
 }
+
+// --output-dir regression: report md + json + raw headers all land under the directory
+const outDir = path.join(tmp, "probe-out")
+const rdir = await runAsync([path.join(HERE, "web-probe.mjs"), "--url", `http://127.0.0.1:${port}/`, "--output-dir", outDir, "--delay", "10", "--quiet"])
+let repDir = null
+try { repDir = JSON.parse(fs.readFileSync(path.join(outDir, "web-report.json"), "utf8")) } catch {}
+const filesDir = fs.existsSync(outDir) ? fs.readdirSync(outDir).sort() : []
+if (rdir.status === 0 && repDir && /web-headers\.txt$/.test(repDir.headerFile || "") && filesDir.join(",") === "web-headers.txt,web-report.json,web-report.md") {
+  console.log(`PASS --output-dir writes md + json + headers (${filesDir.join(", ")})`); pass++
+} else { console.log("FAIL --output-dir", rdir.status, filesDir, repDir && repDir.headerFile); fail++ }
 
 // custom exposed list regression: --exposed-list adds /debug/status probe
 const outCustom = path.join(tmp, "web-report-custom.json")
