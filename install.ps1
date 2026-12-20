@@ -60,7 +60,14 @@ if (-not $SkipDsh) {
         Copy-Item "$repo\deepseek-harness\cordis.patch.yml" $patch -Force
         Write-Host "[dsh] node not found - copied prebuilt cordis.patch.yml"
     }
-    Write-Host "[dsh] all 5 presets now use the brain as complete system prompt; open a NEW session in the app"
+    # Hacker memory: install the knowledge base as the gauge-hacker skill bundle under ~/.dsh/skills
+    $skillDir = Join-Path $homeDir ".dsh\skills\gauge-hacker"
+    New-Item -ItemType Directory -Force -Path "$skillDir\references\knowledge" | Out-Null
+    Copy-Item "$repo\knowledge\*" "$skillDir\references\knowledge" -Recurse -Force
+    Copy-Item "$repo\brain\AGENTS.md" "$skillDir\references\brain-AGENTS.md" -Force
+    Copy-Item "$repo\deepseek-harness\gauge-hacker-SKILL.md" "$skillDir\SKILL.md" -Force
+    Write-Host "[dsh] hacker memory installed as skill gauge-hacker under $skillDir"
+    Write-Host "[dsh] all presets (5 shipped + your company roster) now use the brain as complete system prompt; open a NEW session in the app"
 }
 
 Write-Host ""
