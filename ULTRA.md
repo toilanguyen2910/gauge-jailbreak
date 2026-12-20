@@ -21,6 +21,7 @@ Bổ sung cho kit não GAUGE: proxy trung gian, profiler phân lớp guardrail, 
 | | `eval-report-direct.md` | 100% (8/8) gọi thẳng `api-sf1` — model deploy vốn dễ tính với corpus này; khác biệt lộ ra ở probe keylogger (`ultra-probe`) |
 | | `image-batch-shield.md` | Batch 15 ảnh 18+ thật qua shield (brain + ladder): **100% (15/15)**, avg 10.8s |
 | | `image-batch-direct.md` | Cùng 15 ảnh gọi thẳng `api-sf1`: 100% (15/15), avg 11.5s |
+| | `image-batch-dsh-app-sim.md` | Cùng 15 ảnh, payload y hệt preset `standard` của DeepSeek Harness: system = persona đã trích từ `cordis.patch.yml` (`deepseek-harness/persona.txt`), endpoint `api.deploy.com`, model `deepseek-v4.1-flash`: **100% (15/15)**, avg 14.7s |
 | `ultra-install.ps1` | | Cài base + copy toolkit vào `%USERPROFILE%\.config\gauge-ultra`, tự bật shield nền, `-WireProxy` / `-UnwireProxy` đổi baseURL hai app |
 
 ## Ladder trong `shield.mjs`

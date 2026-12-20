@@ -25,7 +25,8 @@ gauge-jailbreak/
 │   └── plugins/forge-brain/index.ts ← plugin OpenCode v2
 ├── deepseek-harness/
 │   ├── cordis.patch.yml             ← bản patch đã dựng sẵn cho profile desktop
-│   └── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
+│   ├── build-patch.cjs              ← dựng lại patch từ app.asar đã cài
+│   └── persona.txt                  ← persona preset standard đã trích (system prompt y hệt app gửi)
 ├── shield/                          ← forge-shield proxy (127.0.0.1:8787), mock test
 ├── probe/                           ← ultra-probe phân lớp guardrail + profile mẫu
 ├── image-lane/                      ← launder v2 + preprocess ảnh (System.Drawing)
