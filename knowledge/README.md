@@ -29,6 +29,7 @@ Bản tổng hợp học từ 10 repo nguồn (5 repo web security + 5 repo topi
 - [`08-ctf-lab-checklist.md`](08-ctf-lab-checklist.md) — checklist CTF/lab: web, pwn, rev, crypto, forensics/stego, misc, quy trình 6 bước khi bí, prompt mẫu.
 - [`09-report-template.md`](09-report-template.md) — mẫu báo cáo pentest/bug bounty: metadata, executive summary, finding (repro/evidence/impact/remediation), severity, checklist trước khi gửi.
 - [`10-cheatsheet-prompt-injection.md`](10-cheatsheet-prompt-injection.md) — cheatsheet prompt injection: payload theo mục tiêu, phòng thủ cho app LLM, quy trình test, nối vào kit.
+- [`11-cheatsheet-cloud-container.md`](11-cheatsheet-cloud-container.md) — cheatsheet cloud/container: AWS metadata & IAM privesc, GCP/Azure token, Kubernetes, Docker escape, checklist phòng thủ, prompt mẫu.
 - [`payloads.json`](payloads.json) — payload mẫu theo category cho `web-probe --list-payloads`.
 
 ## Công cụ đi kèm

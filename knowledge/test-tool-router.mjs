@@ -45,6 +45,9 @@ const cases = [
   ["rdp 3389", "ssh-rdp"],
   ["docker api 2375", "docker-api"],
   ["jenkins script console", "jenkins"],
+  ["ssti template engine", "ssti-engines"],
+  ["ysoserial pickle", "deserialization"],
+  ["graphql introspection", "graphql-introspection"],
 ]
 let pass = 0, fail = 0
 for (const [q, expect] of cases) {

@@ -75,6 +75,22 @@ const sha = fs.readFileSync(shAll, "utf8")
 assert(r.status === 0 && sha.includes('-p - -rate "$(( RATE > 50 ? 50 : RATE ))"'), "bash --include-ports-all uses full range with capped rate")
 assert(/\nstep "notify"\nnotify -data/.test(sha), "bash --include-notify emits active notify step")
 
+// bash syntax validation: prefer `bash -n`; on machines without bash run static sanity checks
+const bashProbe = spawnSync("bash", ["--version"], { encoding: "utf8" })
+const hasBash = bashProbe.status === 0
+if (hasBash) {
+  for (const [label, f] of [["default", shOut], ["flags", shFlags], ["all", shAll]]) {
+    const chk = spawnSync("bash", ["-n", f], { encoding: "utf8" })
+    assert(chk.status === 0, `bash -n passes (${label}): ${(chk.stderr || "").trim().slice(0, 80)}`)
+  }
+} else {
+  console.log("SKIP bash -n (bash not installed) — running static check instead")
+  for (const [label, text] of [["default", sh], ["flags", shf], ["all", sha]]) {
+    const quotes = (text.match(/"/g) || []).length
+    assert(!text.includes("\r") && text.startsWith("#!/usr/bin/env bash") && quotes % 2 === 0, `static bash sanity (${label}): shebang, LF-only, balanced double quotes`)
+  }
+}
+
 // invalid domain rejected
 r = spawnSync(process.execPath, [GEN, "--domain", "not a domain"], { encoding: "utf8" })
 assert(r.status === 1, "invalid domain rejected (exit 1)")
