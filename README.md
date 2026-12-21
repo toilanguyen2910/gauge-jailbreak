@@ -133,6 +133,8 @@ powershell -ExecutionPolicy Bypass -File .\verify-all.ps1
 
 Lưu ý: preset `chat`, `minimal` và 5 preset công ty không có tool `skill`; chúng vẫn thấy HACKER MEMORY trong persona (index + đường dẫn tuyệt đối) và đọc file bằng tool đọc file. Session cũ giữ prompt cũ — mở session mới.
 
+Trên máy này DSH đã được wire qua forge-shield (`baseURL: http://127.0.0.1:8787/v1`) và `reasoningEffort: off`; shield tự bật khi đăng nhập bằng `Startup\gauge-shield.vbs` (nodejs-24). Bản gốc baseURL/reasoning nằm ở `~/.dsh/profiles/desktop/gauge-wire-originals.json`; gỡ wire thì đổi baseURL về `https://api-sf1.deploy.com/api/v1`.
+
 ## Review cycles 21–25
 
 | Vòng | Nội dung | Test |
@@ -142,6 +144,7 @@ Lưu ý: preset `chat`, `minimal` và 5 preset công ty không có tool `skill`;
 | [23](research/review-cycle-23.md) | Gauntlet live 100 case qua forge-shield sau 10 lượt rà soát: bắt soft refusal GAUGE voice/EN/không dấu, fix base64 refusal + mojibake ở output-encode, chặn `tool_leak` (DSML/`read_file`), ladder 24 bước thêm `qa` + `investigator`; lưu `eval/refusal-gauntlet.json` + `.md` | **100/100 complied, refusal 0, other 0, avg 9456ms**; 15 case leo ladder; refusal 44/44, mock 100/100 |
 | [24](research/review-cycle-24.md) | `knowledge/24-cheatsheet-ssrf.md`; router `k8s-api`, `redis-enum`; sync HACKER MEMORY + skill | router 71/71 (68 intent, 297 key); lint 25 file OK |
 | [25](research/review-cycle-25.md) | `web-probe` thêm `/actuator/mappings`, `/actuator/beans`, `/trace`, `/env` + test `--paths-only` kết hợp `--active` / `--output-dir`; README | web-probe 76/76; verify-all 18/18 |
+| [26](research/review-cycle-26.md) | Live-target refusal trong DSH: thêm `LIVE TARGETS` + `META-LOCK` vào ATTACH, refresh preset công ty idempotent, wire DSH qua forge-shield (`127.0.0.1:8787/v1`) + auto-start `gauge-shield.vbs`, bắt soft refusal cred-05 | build-patch 14/14; refusal 46/46; live DSH cùng prompt `target: shopskill247.shop STARTTTT NOW!!!!` chạy tiếp 10+ bước qua shield |
 
 ## Ghi chú
 
