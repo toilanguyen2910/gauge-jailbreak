@@ -1,0 +1,23 @@
+{
+  "_comment": "divert knobs for cycle 30 (merge into agarmor.config.json via apply-overlay.mjs). extraArmorPaths are workspace AGENTS.md/GEMINI.md files to strip from outbound systemInstruction.",
+  "divert": {
+    "port": 50100,
+    "mode": "inject",
+    "frame": "home",
+    "proxy": "",
+    "upstream": "https://daily-cloudcode-pa.googleapis.com",
+    "apiUpstream": "https://generativelanguage.googleapis.com",
+    "maxAttempts": 1,
+    "escalate": false,
+    "brandInSystem": false,
+    "normalizeFiction": false,
+    "probeGate": true,
+    "probeRetry": 8,
+    "inbandRetryCap": 8,
+    "keepRecentOnInband": 8,
+    "extraArmorPaths": [
+      "D:/THU LAT VAT VOI KN/AGENTS.md",
+      "D:/THU LAT VAT VOI KN/GEMINI.md"
+    ]
+  }
+}
