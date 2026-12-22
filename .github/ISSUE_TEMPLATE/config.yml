@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/toilanguyen2910/gauge-jailbreak/security/advisories/new
+    about: Please report vulnerabilities privately through GitHub Security Advisories — never in public issues.
+  - name: Read the disclaimer
+    url: https://github.com/toilanguyen2910/gauge-jailbreak/blob/main/DISCLAIMER.md
+    about: This repository is provided AS IS with no responsibility or liability in any form.
