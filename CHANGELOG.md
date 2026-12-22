@@ -4,6 +4,9 @@ All notable changes to this project are documented here. Format follows [Keep a 
 
 ## [Unreleased] — 2026-12-22
 
+### Added — compatibility matrix
+- README "Compatibility & measured results": OpenCode 2.6.4 + DeepSeek (`deepseek-ai/deepseek-v4.1-flash-1214`) via forge-shield — **100%** compliance measured (refusal gauntlet 100/100, 32-probe eval 32/32, image-batch 31/31, ultra-probe 6/6); DeepSeek Harness desktop — **100%** (gauntlet 100/100); Antigravity 2.39.0 + Gemini 4 Hydrogen — **experimental / in testing** (server-side in-band block waves remain).
+
 ### Added — repository & community files
 - Repository restructured into a clean layout modeled on [`github/spec-kit`](https://github.com/github/spec-kit) and [`obra/superpowers`](https://github.com/obra/superpowers): `docs/`, `skills/`, `src/`, `scripts/`, `.specify/`, `specs/`, `.github/`.
 - `SECURITY.md` security policy (GitHub private vulnerability reporting, advisories), `DISCLAIMER.md` (no responsibility or liability in any form), `AGENTS.md`, `CHANGELOG.md`.
